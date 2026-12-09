@@ -53,6 +53,19 @@
         "repo": "maggi08/product-pipeline",
         "ref": "v0.1.1"
       }
+    },
+    {
+      "name": "video-harness",
+      "description": "Talking-head reel editing: a raw recording and a sample reel become a vertical 9:16 reel with pauses and stumbles cut, captions and a hook, checked by numbers against the sample before export",
+      "category": "media",
+      "author": {
+        "name": "Magzhan Mussaiyn"
+      },
+      "source": {
+        "source": "github",
+        "repo": "maggi08/video-harness",
+        "ref": "v0.1.0"
+      }
     }
   ]
 }

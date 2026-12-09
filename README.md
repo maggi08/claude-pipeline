@@ -10,6 +10,7 @@ A personal Claude Code marketplace: plugins I connect to my own projects.
 | [`human-text`](https://github.com/maggi08/human-text) | Rules for writing work text people actually read (status updates, handoffs, docs) and a closed-question check of a draft in a clean context. A copy also ships inside `stage-pipeline` |
 | [`design-pipeline`](https://github.com/maggi08/design-pipeline) | Design before code for projects without a designer: brief, design system, clickable HTML prototypes, design review and a handoff that `stage-pipeline` reads as its prototype design source. Installs on its own: `claude plugin install design-pipeline@magzhan` |
 | [`product-pipeline`](https://github.com/maggi08/product-pipeline) | Product work before code: intake, discovery with sourced facts, a brief with a lint and a clean-context review, stakeholder decisions, the split into tickets, Jira and a handoff that `stage-pipeline`'s `/stage-plan` reads. Installs on its own: `claude plugin install product-pipeline@magzhan` |
+| [`video-harness`](https://github.com/maggi08/video-harness) | Talking-head reels: a raw recording and a sample reel become a vertical 9:16 reel with pauses and stumbles cut, captions and a hook, checked by numbers against the sample before export. A harness CLI and the `/video-harness:reel` skill. Installs on its own: `claude plugin install video-harness@magzhan` |
 
 ## Installation
 
