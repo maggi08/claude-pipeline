@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFil
 import { basename, dirname, join, resolve } from 'node:path'
 import { isMain } from './main-guard.mjs'
 import { lastForceBlock } from './journal-check.mjs'
-import { CLOSED_WORD } from './markers.mjs'
+import { CLOSED_WORD, publicationMode } from './markers.mjs'
 import { collectDigest, taskRepo } from './run-digest.mjs'
 import { askRules, bashRulePattern, forceNever, permissionRules, settingsFiles } from './hooks/permission-rules.mjs'
 import { configuredMain, forcePublish, forcePublishRaw, integrationRefs, pluginDataDir, readPipelineState, readTaskFile, taskLanguage } from './hooks/pipeline-state.mjs'
@@ -139,10 +139,7 @@ export function publicationField(stages) {
   const block = lastForceBlock(stages)
   if (!block) return null
   const closed = CLOSED_WORD.test(block.heading)
-  const value = block.body.match(/^[ \t]*(?:[-*][ \t]*)?\**(?:Publication|Публикация)\**[ \t]*:\**[ \t]*(.*)$/im)?.[1]
-  if (value === undefined) return { closed, mode: null }
-  const word = value.replace(/[`*]/g, '').trim().match(/^[\w-]+/)?.[0]?.toLowerCase()
-  return { closed, mode: word === 'pr' || word === 'push' ? word : 'off' }
+  return { closed, mode: publicationMode(block.body) }
 }
 
 /** What the repo and the host allow, from reads only. `stop` — the reason nothing will be published, else null. */

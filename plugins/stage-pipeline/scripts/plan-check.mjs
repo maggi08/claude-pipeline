@@ -46,6 +46,7 @@ import {
   NO_VISUAL_REFERENCE,
   PAIRS_CHECKED,
   SHARED_SECTION,
+  PUBLICATION_LINE,
   STAGE_DEPENDENCIES_LINE,
   STATE_ACTION_FIELD,
   TAXONOMY_CATEGORIES,
@@ -612,6 +613,9 @@ export function checkPlan(planText, options = {}) {
     const at = { scope: 'force', stage: null, block: heading[0].replace(/^##\s*/, '') }
     if (!STAGE_DEPENDENCIES_LINE.test(body)) {
       note(isNew, { ...at, rule: 'force-no-dependencies', message: 'the Force block has no `Stage dependencies:` line — which stage waits for which, or "none" (stage-force, Step 0).' })
+    }
+    if (!PUBLICATION_LINE.test(body)) {
+      note(isNew, { ...at, rule: 'force-no-publication', message: 'the Force block has no `Publication:` line — the result of `publish.mjs --check` or `off — <reason>` (stage-force, Step 0).' })
     }
     const taxonomy = taxonomyText(body)
     if (taxonomy === null) {

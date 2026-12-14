@@ -1,5 +1,5 @@
 {
-  "proseBaseline": 221,
+  "proseBaseline": 219,
   "rules": {
     "api-verify#302c6b07e6": {
       "to": "prose",
@@ -887,14 +887,9 @@
       "text": "| boundaries | what we explicitly do not do in this task |",
       "baseline": true
     },
-    "stage-force#3fed435228": {
+    "stage-force#3ef5b707ac": {
       "to": "prose",
       "text": "| environment and access | what the run will need from outside: the needed file open in figma desktop, a logge",
-      "baseline": true
-    },
-    "stage-force#4343930e2a": {
-      "to": "prose",
-      "text": "open the route in the managed browser, picking the server the way devtools-verify picks it: the stage-pipeline",
       "baseline": true
     },
     "stage-force#746d4389c6": {
@@ -958,11 +953,6 @@
     "stage-force#d954293e37": {
       "to": "hook:agent-guard/review-model",
       "text": "all stages done or todo — blocked → the final checks from stages.md (pro-review whole-branch — spawn the pro-r"
-    },
-    "stage-force#bb6d54f2d4": {
-      "to": "prose",
-      "text": "skip the wrapup line in the \"final checks\" of old stages.md — do not mark it or run it by the path to the skil",
-      "baseline": true
     },
     "stage-force#27a7af5300": {
       "to": "hook:journal-gate/close",
@@ -1192,6 +1182,10 @@
       "text": "never report \"converged\" if critical/major findings or unconfirmed items remain: \"converged\" is a pass into th",
       "baseline": true
     },
+    "task-wrapup#e4f254f4d1": {
+      "to": "prose",
+      "text": "the frontmatter keeps disable-model-invocation, and the final checks do not call this skill."
+    },
     "task-wrapup#7c05d871a1": {
       "to": "prose",
       "text": "the platform determines the word. github — pr, gitlab — mr; look at git remote -v, do not guess.",
@@ -1207,11 +1201,6 @@
       "text": "write for a person who has not seen the task. do not refer to stage numbers and the checkers' internal names.",
       "baseline": true
     },
-    "task-wrapup#b7a7ef4f45": {
-      "to": "prose",
-      "text": "the remaining ⏳/[live: user-side — <prerequisite>; <route> → <observed>] — into \"how to test\" as separate line",
-      "baseline": true
-    },
     "task-wrapup#c741671f8b": {
       "to": "prose",
       "text": "check the text after the pre-flight insertions of step 3: the agent must see the final draft.",
@@ -1221,10 +1210,6 @@
       "to": "prose",
       "text": "beyond human-text step 4: a finding may also be rejected if it contradicts the repository's pr template (for e",
       "baseline": true
-    },
-    "task-wrapup#d12a372d4f": {
-      "to": "hook:force-guard/never-in-force",
-      "text": "do not run git push, gh pr create, glab mr create and do not comment on existing prs — even as \"preparation\"."
     }
   }
 }

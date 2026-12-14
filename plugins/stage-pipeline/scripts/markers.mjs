@@ -232,11 +232,20 @@ export const NOT_CLOSED = /не\s+завершён|not\s+completed/i
 export const CONFIRMED_LINE = /^[ \t]*(?:[-*][ \t]*)?\**(?:Подтвержд[её]н[оа]?|Confirmed)\**\s*:/im
 /** The field names of a Force block, for cutting a multi-line field (`Taxonomy:`) at the next field. */
 const FORCE_FIELD_NAMES =
-  'Mode|Режим|Interview answers|Ответы интервью|Assumptions|Допущения|Unresolved|Незакрытое|Boundaries|Границы|Confirmed|Подтверждено|Подтверждён|Blockers|Блокеры|Stage dependencies|Зависимости этапов|Taxonomy|Таксономия|Checked before start|Проверено до старта|Not proven|Не доказано|Blocker forecast|Прогноз блокеров'
+  'Mode|Режим|Interview answers|Ответы интервью|Assumptions|Допущения|Unresolved|Незакрытое|Boundaries|Границы|Confirmed|Подтверждено|Подтверждён|Blockers|Блокеры|Stage dependencies|Зависимости этапов|Taxonomy|Таксономия|Checked before start|Проверено до старта|Not proven|Не доказано|Blocker forecast|Прогноз блокеров|Publication|Публикация'
 export const FORCE_FIELD_LINE = new RegExp(`^[ \\t]*(?:[-*][ \\t]*)?\\**(?:${FORCE_FIELD_NAMES})\\**\\s*:`, 'i')
 const forceField = (names) => new RegExp(`^[ \\t]*(?:[-*][ \\t]*)?\\**(?:${names})\\**\\s*:`, 'im')
 /** The `Stage dependencies:` line of a Force block (VT-5 stage 10): which stage waits for which, written by the orchestrator at the interview. */
 export const STAGE_DEPENDENCIES_LINE = forceField('Stage dependencies|Зависимости этапов')
+/** The `Publication:` line (VT-22): the mode of this run's publication and the result of `publish.mjs --check`, written at the interview. */
+export const PUBLICATION_LINE = forceField('Publication|Публикация')
+/** The mode written in the `Publication:` field of a Force block body: `'pr'` | `'push'` | `'off'`, or null when the block has no such field. */
+export function publicationMode(blockText) {
+  const value = String(blockText).match(/^[ \t]*(?:[-*][ \t]*)?\**(?:Publication|Публикация)\**[ \t]*:\**[ \t]*(.*)$/im)?.[1]
+  if (value === undefined) return null
+  const word = value.replace(/[`*]/g, '').trim().match(/^[\w-]+/)?.[0]?.toLowerCase()
+  return word === 'pr' || word === 'push' ? word : 'off'
+}
 /** The `Taxonomy:` line: the 12 interview categories, each with its status. */
 export const TAXONOMY_LINE = forceField('Taxonomy|Таксономия')
 /**

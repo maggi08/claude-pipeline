@@ -1,0 +1,10 @@
+# Publication after the Force block closes
+
+Read from `/stage-force`, Output. Force never pushes while the block is open (the `force-guard` hook rejects it); after the block is renamed `— completed …` the run publishes per the `Publication:` field of the block (D15). The script `publish.mjs` publishes nothing itself: it prints commands, and the orchestrator runs them as ordinary Bash calls under the user's permissions.
+
+1. **The description.** Follow `${CLAUDE_PLUGIN_ROOT}/skills/task-wrapup/SKILL.md` by its path: steps 1, 2 and 4. Its step 3 (pre-flight) is not run a second time — take it from the final checks and `RUN-DIGEST.md`. It writes `<task_dir>/<TICKET>/PR.md` in the short form; blockers and unverified items stay out of it, the run summary already carries them.
+2. **The plan.** `node ${CLAUDE_PLUGIN_ROOT}/scripts/publish.mjs --plan <task_dir>/<TICKET> --title "<title>"`. Title: the ticket and the task name, one line. Lines starting `$ ` are commands, the others are notes (`plan:`, `link:`, `description:`). Exit 1 — nothing is published, the line says why (mode `off`, an integration branch, no `origin`, no CLI or login).
+3. **The commands.** Each `$ ` line is its own Bash call, in the order printed, without `&&` and without edits. A call rejected by a permission rule, the auto classifier or a hook is not retried another way: note it and go to step 4.
+4. **The record.** `node ${CLAUDE_PLUGIN_ROOT}/scripts/publish.mjs --record <task_dir>/<TICKET>` checks that `origin/<branch>` is HEAD, reads the PR/MR and prints `Publication: <URL> (draft) | push — <link> | not published — <reason>` (a ru task: the Russian field name from `references/language.md`). Put the line in the summary as printed. A denied or failed command is reported there, it is not a blocker.
+
+A block without the `Publication:` field (opened before this version): `--plan` prints how to publish by hand; pass that on in the summary line and run nothing. The draft/ready choice is made by `--plan` from the digest (blockers or red gates → draft). Merging and PR comments are never part of it.

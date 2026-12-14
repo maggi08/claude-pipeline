@@ -88,11 +88,6 @@
       "reason": "the lines of publish.mjs (--check, --plan, --record) written for a ru task, one per key of the ru table next to the en one"
     },
     {
-      "glob": "plugins/stage-pipeline/scripts/publish.mjs",
-      "line": "^  const value = block\\.body\\.match\\(.*Публикация",
-      "reason": "the Russian name of the Publication field of the Force block (RU|EN pair)"
-    },
-    {
       "glob": "plugins/stage-pipeline/scripts/receipts.mjs",
       "line": "^\\s*(?:const WHOLE_BRANCH|const commitOpen|const RUNTIME_SKIP_REASON|const NO_BEHAVIOUR_CHANGE)",
       "reason": "RU alternatives of the whole-branch, commit-line, runtime-skip-reason and no-behaviour-change regexes (RU|EN pairs)"

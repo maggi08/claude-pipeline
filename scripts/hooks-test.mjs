@@ -206,6 +206,7 @@ const UNITS = [
   { id: 'vt17f4', weight: 4 }, // VT-17 after the run: the open chats of a card (title, last prompt, guessed id of a tab without --resume), the /monitor command (open, stop)
   { id: 'vt17f3', weight: 6 }, // VT-17 final-checks fix round 3: a snapshot with a ready table removes no registry entry, one short file lock with the caller's path and text, a pair with no task does not cover the folder's task, the resume wakes a paused tree when the registry cannot be written, nice 19 without admission
   { id: 'vt22s1', weight: 6 }, // VT-22 stage 1: force_publish key, publish.mjs --check / --plan / --record on a bare origin with fake gh and glab: modes, host, ask/deny rules, draft, marker, GitLab, push mode, record, reads only
+  { id: 'vt22s2', weight: 3 }, // VT-22 stage 2: plan-check force-no-publication (new / old block), the closed-digest next-step line, force-guard decisions unchanged with the new text, the pr group's three new commands
   { id: 'vt19s1', weight: 3 }, // VT-19 stage 1: a session sits under the task of its current folder (the transcript's tail), one rule for the snapshot, the pause and the hook, the repo label, the key of a task outside the repo
   { id: 'vt17s4', weight: 2 }, // VT-17 stage 4: the session-wait hook (turn-ended, question, permission, elicitation, cleared, subagent, never blocks) and the waiting field of monitor.mjs
 ]
@@ -7629,9 +7630,9 @@ if (unit('vt5s10')) {
   git(pc, 'checkout', '-qb', 'P-1/feat/x')
   const TODAY = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
   const CATEGORIES = 'Screens and states — Clear; Copy and i18n — Clear; Permissions and gating — Clear; Breakpoints — Clear; Motion — Clear; A11y — Clear; Data — Clear; Platform parity — Clear; Look — Clear; Terminology — Clear; Boundaries — Clear; Environment and access — Clear'
-  const force = (heading, { deps = true, taxonomy = true } = {}) =>
+  const force = (heading, { deps = true, taxonomy = true, publication = true } = {}) =>
     `${heading}\nMode: autonomous.\nInterview answers: none\nAssumptions:\n- accepted X — Rollback: cheap, revert the line — Basis: guess\n` +
-    `${deps ? 'Stage dependencies: none\n' : ''}${taxonomy ? `Taxonomy: ${CATEGORIES}\n` : ''}Boundaries: none\nConfirmed: ${TODAY} — no questions\n\n`
+    `${publication ? 'Publication: off — interview answer\n' : ''}${deps ? 'Stage dependencies: none\n' : ''}${taxonomy ? `Taxonomy: ${CATEGORIES}\n` : ''}Boundaries: none\nConfirmed: ${TODAY} — no questions\n\n`
   const plan = ({ acs, extra = '', forceBlock = force(`## Force run ${TODAY}`), earlier = '' }) =>
     `# P-1: task\nBranch: \`P-1/feat/x\`\nLanguage: en\n\n## Status: stage 1\n${earlier}\n${forceBlock}## Stages\n\n### Stage 1: logic  [status: in-progress]  logic-only\nWhat exists:\n${extra}Acceptance criteria:\n${acs}\n`
   const GOOD_AC = '- `AC-1.1` WHEN a is read THEN it is 1 — [verify: pro-review]\n- `AC-1.2` WHEN b THEN c — [verify: devtools-verify]\n'
@@ -7706,7 +7707,7 @@ if (unit('vt5s10f1')) {
   const opts = (extra = {}) => ({ taskDir, dataDir: null, roots: [fx], config: '', ...extra })
   const rules = (result, level = 'problems') => result[level].map((finding) => finding.rule)
   const msgs = (result, level = 'problems') => result[level].map((finding) => finding.message).join('\n')
-  const forceEn = (heading, body = '') => `${heading}\nMode: autonomous.\nAssumptions:\n- accepted X — Rollback: cheap — Basis: guess\n${body}Stage dependencies: none\nTaxonomy: ${EN}\nConfirmed: ${D} — no questions\n\n`
+  const forceEn = (heading, body = '') => `${heading}\nMode: autonomous.\nAssumptions:\n- accepted X — Rollback: cheap — Basis: guess\n${body}Publication: off — interview answer\nStage dependencies: none\nTaxonomy: ${EN}\nConfirmed: ${D} — no questions\n\n`
   const mk = ({ stages, sections = '', force = forceEn(`## Force run ${D}`), earlier = '' }) => `# P-2: task\nBranch: \`P-2/feat/x\`\n\n## Status: stage 1\n${earlier}\n${force}${sections}## Stages\n\n${stages}`
   const logicStage = (n, acs, extra = '') => `### Stage ${n}: s${n}  [status: todo]  logic-only\nWhat exists:\n${extra}Acceptance criteria:\n${acs}\n`
   const ac = (id, tag = ' — [verify: pro-review]') => `- \`AC-${id}\` WHEN a THEN b${tag}\n`
@@ -7753,7 +7754,7 @@ if (unit('vt5s10f1')) {
   // M-3: the new Force fields end the Assumptions list; a bullet Taxonomy keeps its "Boundaries" category.
   {
     const cats = EN.split('; ').map((entry) => `- ${entry.replace(' — ', ': ')}\n`).join('')
-    const block = `## Force run ${D}\nMode: autonomous.\nAssumptions:\n- accepted X — Rollback: cheap — Basis: guess\nChecked before start:\n- the \`status\` field is on dev — GET /api/orders/1 → 200\nNot proven:\n- the stand is writable — not observable\nBlocker forecast:\n- stage 1 — none\nStage dependencies: none\nTaxonomy:\n${cats}Confirmed: ${D} — no questions\n\n`
+    const block = `## Force run ${D}\nMode: autonomous.\nAssumptions:\n- accepted X — Rollback: cheap — Basis: guess\nChecked before start:\n- the \`status\` field is on dev — GET /api/orders/1 → 200\nNot proven:\n- the stand is writable — not observable\nBlocker forecast:\n- stage 1 — none\nPublication: off — interview answer\nStage dependencies: none\nTaxonomy:\n${cats}Confirmed: ${D} — no questions\n\n`
     const result = checkPlan(mk({ stages: logicStage(1, ac('1.1')), force: block }), opts())
     check('plan-check/decisions: probe bullets (`Checked before start:`, `Not proven:`, `Blocker forecast:`) after `Assumptions:` are not assumptions; a bullet Taxonomy naming Boundaries is complete', result.problems.length === 0, msgs(result))
     const bare = block.replace(' — Rollback: cheap', '')
@@ -7804,7 +7805,7 @@ if (unit('vt5s10f1')) {
     check('plan-check: a Force block with all fields — no problem', checkPlan(mk({ stages: logicStage(1, ac('1.1')) }), opts()).problems.length === 0)
     const ru = (drop = '') => mk({
       stages: `### Этап 1: первый  [status: todo]  logic-only\nЧто есть:\nКритерии приёмки:\n${ac('1.1')}`,
-      force: `## Force-прогон ${D}\nРежим: автономный.\nДопущения:\n- принято X — Откат: дёшево, одна строка — Основание: догадка\n${drop.includes('deps') ? '' : 'Зависимости этапов: нет\n'}${drop.includes('tax') ? '' : `Таксономия: ${RU}\n`}Подтверждено: ${D} — без вопросов\n\n`,
+      force: `## Force-прогон ${D}\nРежим: автономный.\nДопущения:\n- принято X — Откат: дёшево, одна строка — Основание: догадка\nПубликация: off — ответ интервью\n${drop.includes('deps') ? '' : 'Зависимости этапов: нет\n'}${drop.includes('tax') ? '' : `Таксономия: ${RU}\n`}Подтверждено: ${D} — без вопросов\n\n`,
     })
     const okRu = checkPlan(ru(), opts())
     check('plan-check ru: a Russian plan (Force block, dependencies, taxonomy and criteria fields in Russian) — no problems, the stage is read', okRu.problems.length === 0 && okRu.stages.length === 1 && okRu.stages[0].summary.acs === 1, msgs(okRu))
@@ -8763,7 +8764,7 @@ if (unit('vt5s11a')) {
     git(wt, 'commit', '-qm', 'stage 1')
     const cats = 'Screens and states — Clear; Copy and i18n — Clear; Permissions and gating — Clear; Breakpoints — Clear; Motion — Clear; A11y — Clear; Data — Clear; Platform parity — Clear; Look — Clear; Terminology — Clear; Boundaries — Clear; Environment and access — Clear'
     const head = '# MW-1: task\nBranch: `MW-1/feat`\nLanguage: en\n\n## Status: stage 2\n\n'
-    const force = `## Force run ${AREL}\nMode: autonomous.\nInterview answers: none\nAssumptions:\n- accepted X — Rollback: cheap, revert the line — Basis: guess\nStage dependencies: none\nTaxonomy: ${cats}\nBoundaries: none\nConfirmed: ${AREL} — no questions\n\n`
+    const force = `## Force run ${AREL}\nMode: autonomous.\nInterview answers: none\nAssumptions:\n- accepted X — Rollback: cheap, revert the line — Basis: guess\nPublication: off — interview answer\nStage dependencies: none\nTaxonomy: ${cats}\nBoundaries: none\nConfirmed: ${AREL} — no questions\n\n`
     const stage1 = '## Stages\n\n### Stage 1: model  [status: done]  logic-only\nAcceptance criteria:\n- `AC-1.1` WHEN a THEN b — [verify: pro-review]\n\n'
     const stage2 = (ref) => `### Stage 2: use it  [status: todo]  logic-only\nReuse: the helper at ${ref} (written in stage 1)\nAcceptance criteria:\n- \`AC-2.1\` WHEN c THEN d — [verify: pro-review]\n`
     const tdir = join(base, '.claude/tasks/MW-1')
@@ -13829,6 +13830,115 @@ if (unit('vt22s1')) {
   const quoted = run('--plan', { extra: ['--title', nasty] })
   const word = execFileSync('/bin/sh', ['-c', `printf '%s\\n' ${(quoted.commands[1] ?? '').replace(/^gh pr create /, '')}`], { encoding: 'utf8' }).split('\n')
   check('AC-1.10: a title with quotes, a $() and a semicolon reaches the shell as one word; nothing ran', word.includes(nasty) && !existsSync(join(root, 'pwned')), JSON.stringify(word))
+  rmSync(root, { recursive: true, force: true })
+}
+
+if (unit('vt22s2')) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'vt22s2-')))
+  const { checkPlan } = await import(join(PLUGIN, 'plan-check.mjs'))
+  const TODAY = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+  const CATS = 'Screens and states — Clear; Copy and i18n — Clear; Permissions and gating — Clear; Breakpoints — Clear; Motion — Clear; A11y — Clear; Data — Clear; Platform parity — Clear; Look — Clear; Terminology — Clear; Boundaries — Clear; Environment and access — Clear'
+  const AC = '- `AC-1.1` WHEN a THEN b — [verify: pro-review]\n'
+  const block = (heading, publication) =>
+    `${heading}\nMode: autonomous.\nInterview answers: none\nAssumptions:\n- accepted X — Rollback: cheap, revert the line — Basis: guess\n${publication === null ? '' : `${publication}\n`}Stage dependencies: none\nTaxonomy: ${CATS}\nBoundaries: none\nConfirmed: ${TODAY} — no questions\n\n`
+  const planText = (force, earlier = '') => `# P-2: task\nBranch: \`P-2/feat/x\`\nLanguage: en\n\n## Status: stage 1\n${earlier}\n${force}## Stages\n\n### Stage 1: logic  [status: in-progress]  logic-only\nWhat exists:\nAcceptance criteria:\n${AC}\n`
+  const app = join(root, 'app')
+  repoAt(app, 'main')
+  git(app, 'checkout', '-qb', 'P-2/feat/x')
+  const taskDir = join(app, '.claude/tasks/P-2')
+  const setPlan = (text) => write(app, { '.claude/pipeline.config.md': '- task_path: .claude/tasks/\n- main_branch: main\n', '.claude/tasks/P-2/STAGES.md': text })
+  const opts = (dataDir) => ({ taskDir, dataDir, roots: [app], config: '' })
+  const primed = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'plan-check-data-'))
+    checkPlan('# P-2: task\n\n### Stage 9: other  [status: todo]  logic-only\nAcceptance criteria:\n', opts(dir))
+    return dir
+  }
+  const rulesOf = (result, kind = 'problems') => result[kind].map((finding) => finding.rule)
+
+  // AC-2.2: a new Force block without the field is a problem; with it, or in a block that was there at the first look, it is not.
+  const without = checkPlan(planText(block(`## Force run ${TODAY}`, null)), opts(primed()))
+  check('AC-2.2: a new Force block without `Publication:` — problem force-no-publication', rulesOf(without).includes('force-no-publication'), without.problems.map((f) => f.message).join('\n'))
+  const withField = checkPlan(planText(block(`## Force run ${TODAY}`, 'Publication: pr — PR into main through gh')), opts(primed()))
+  check('AC-2.2: a new Force block with `Publication:` — no such problem', !rulesOf(withField).includes('force-no-publication'))
+  const withRu = checkPlan(planText(block(`## Force-прогон ${TODAY}`, 'Публикация: off — ответ интервью')), opts(primed()))
+  check('AC-2.2: the Russian form of the field counts', !rulesOf(withRu).includes('force-no-publication'))
+  const oldDir = mkdtempSync(join(tmpdir(), 'plan-check-data-'))
+  const oldText = planText(block('## Force run 2026-09-02', null), '- 2026-09-01 plan written\n')
+  const old = checkPlan(oldText, opts(oldDir))
+  check('AC-2.2: a block opened before the release — a warning, not a problem', !rulesOf(old).includes('force-no-publication') && rulesOf(old, 'warnings').includes('force-no-publication'), JSON.stringify(old.warnings))
+  // agent-guard denies stage-implement for the new block through agent-guard/plan-problems.
+  const dataDir = process.env.STAGE_PIPELINE_DATA_DIR
+  const spawn = (stage = 1) => runHook('agent-guard.mjs', { cwd: app, tool_name: 'Agent', tool_input: { subagent_type: 'stage-pipeline:stage-implement', prompt: `Ticket P-2, stage ${stage}, mode implement` } })
+  setPlan('# P-2: task\nBranch: `P-2/feat/x`\n\n## Stages\n\n### Stage 9: other  [status: todo]  logic-only\nAcceptance criteria:\n')
+  spawn(9)
+  setPlan(planText(block(`## Force run ${TODAY}`, null)))
+  const denied = spawn()
+  check('AC-2.2: agent-guard denies stage-implement for a new block without `Publication:`, the rule named', denied.decision === 'deny' && /force-no-publication|Publication:/.test(denied.text), JSON.stringify(denied))
+  setPlan(planText(block(`## Force run ${TODAY}`, 'Publication: off — interview answer')))
+  check('AC-2.2: with the field the spawn is allowed', spawn().decision === 'allow', spawn().text)
+  void dataDir
+
+  // AC-2.4: the closed digest ends with the next step only when the block has a publishing `Publication:` field.
+  const closedRun = (ticket, publication) => {
+    const dir = join(root, `app-${ticket}`)
+    repoAt(dir, 'main')
+    git(dir, 'checkout', '-qb', `${ticket}/feat/x`)
+    const tdir = join(dir, `.claude/tasks/${ticket}`)
+    const open = `## Force run 2026-10-04\nConfirmed: 2026-10-04 — yes\n${publication ? `${publication}\n` : ''}Blockers: \n\n`
+    const closing = open.replace('## Force run 2026-10-04', '## Force run 2026-10-04 — completed 2026-10-04')
+    const text = (force) => `# ${ticket}: a task\nBranch: \`${ticket}/feat/x\`\nLanguage: en\n\n## Status: stage 1\n\n${force}## Stages\n\n### Stage 1: first  [status: done]\n`
+    write(dir, { '.claude/pipeline.config.md': '- task_path: .claude/tasks/\n- main_branch: main\n', [`.claude/tasks/${ticket}/STAGES.md`]: text(open) })
+    const past = Date.now() / 1000 - 3600
+    const snap = join(DATA, 'journal-baseline')
+    mkdirSync(snap, { recursive: true })
+    writeFileSync(join(snap, `${createHash('sha1').update(realpathSync(tdir)).digest('hex').slice(0, 16)}.json`), JSON.stringify({ taskDir: tdir, created: new Date(past * 1000).toISOString(), lines: [] }))
+    runHook('journal-gate.mjs', { cwd: dir, tool_name: 'Edit', tool_input: { file_path: join(tdir, 'STAGES.md') } })
+    write(dir, { [`.claude/tasks/${ticket}/STAGES.md`]: text(closing) })
+    return runHook('journal-gate.mjs', { cwd: dir, tool_name: 'Edit', tool_input: { file_path: join(tdir, 'STAGES.md') } })
+  }
+  const step = closedRun('Q-1', 'Publication: pr — PR into main through gh')
+  check('AC-2.4: closing a block with `Publication: pr` — the digest ends with the publish.mjs --plan step', /publish\.mjs --plan .*Q-1 --title "a task"/.test(step.text) && /--record/.test(step.text), JSON.stringify(step))
+  check('AC-2.4: the step line comes after the summary, not before', step.text.indexOf('publish.mjs --plan') > step.text.indexOf('is closed'))
+  check('AC-2.4: `Publication: off — …` — no step line', !/publish\.mjs/.test(closedRun('Q-2', 'Publication: off — interview answer').text))
+  check('AC-2.4: a block without the field — no step line', !/publish\.mjs/.test(closedRun('Q-3', '').text))
+  const ru = closedRun('Q-4', 'Публикация: push — push и ссылка')
+  check('AC-2.4: the Russian field with push — the step line is there', /publish\.mjs --plan/.test(ru.text), ru.text.slice(-300))
+
+  // AC-2.6: force-guard decisions are unchanged, the text names the publication after the close.
+  const home = join(root, 'home')
+  write(home, { '.claude/settings.json': JSON.stringify({ permissions: { allow: ['Bash(git push -u origin *)', 'Bash(gh pr create *)', 'Bash(gh pr view *)'] } }) })
+  const fapp = join(root, 'fapp')
+  repoAt(fapp, 'main')
+  git(fapp, 'checkout', '-qb', 'T-9/feat/f')
+  write(fapp, { '.claude/pipeline.config.md': '- task_path: .claude/tasks/\n- main_branch: main\n', '.claude/tasks/T-9/STAGES.md': stages('T-9', 'T-9/feat/f', { force: '## Force-прогон 2026-10-03\nПодтверждено: 03.10.2026 — да\n\n' }) })
+  const guard = (command, extra = {}) => {
+    const run = spawnSync(process.execPath, [join(PLUGIN, 'hooks/force-guard.mjs')], { input: JSON.stringify({ cwd: fapp, tool_input: { command }, ...extra }), encoding: 'utf8', env: { ...process.env, HOME: home, CLAUDE_PROJECT_DIR: fapp } })
+    if (!run.stdout.trim()) return { decision: 'allow', text: run.stderr }
+    const out = JSON.parse(run.stdout).hookSpecificOutput
+    return { decision: out.permissionDecision, text: out.permissionDecisionReason }
+  }
+  const push = guard('git push -u origin T-9/feat/f')
+  check('AC-2.6: a push while the block is open — still denied, the text names the publication after the close and drops "the user\'s"', push.decision === 'deny' && /publishes outside the repo/.test(push.text) && /after the block is closed/.test(push.text) && /Publication:/.test(push.text) && !/are the user's/.test(push.text), push.text)
+  check('AC-2.6: gh pr create while the block is open — still denied; a read — passes', guard('gh pr create --title x').decision === 'deny' && guard('gh pr view 1').decision === 'allow')
+  check('AC-2.6: a plugin agent pushing — still denied as agent-publish', guard('git push origin x', { agent_id: 'a1', agent_type: 'stage-pipeline:pro-review' }).decision === 'deny')
+
+  // AC-2.6: the pr group allows the three commands and keeps the ones it had.
+  const { loadProfile } = await import(join(PLUGIN, 'permission-profile.mjs'))
+  const prAllow = loadProfile(join(PLUGIN, '..')).groups.pr.allow
+  check('AC-2.6: the pr group allows gh pr ready, glab mr create and glab mr update, and still gh pr create / edit', ['Bash(gh pr ready *)', 'Bash(glab mr create *)', 'Bash(glab mr update *)', 'Bash(gh pr create *)', 'Bash(gh pr edit *)'].every((rule) => prAllow.includes(rule)), prAllow.join(' '))
+  const rules = await import(join(PLUGIN, 'hooks/permission-rules.mjs'))
+  check('AC-2.6: the three new commands are still publications for forceNever (the open block rejects them)', ['gh pr ready 5', 'glab mr create --title x', 'glab mr update 3 --ready'].every((line) => rules.forceNever(line)))
+
+  // the pr group keeps the glab writes asked and does not shadow its own two allowed commands.
+  const profileLib = await import(join(PLUGIN, 'permission-profile.mjs'))
+  const prWanted = profileLib.wantedFor(join(PLUGIN, '..'), ['pr'])
+  const glabBlock = (line) => {
+    const rule = prWanted.ask.find((entry) => profileLib.bashRulePattern?.(entry)?.test(line) ?? rules.bashRulePattern(entry)?.test(line))
+    return rule ? { key: 'ask', rule } : null
+  }
+  check('AC-2.6: with the pr group glab mr merge / api -X POST / variable set / mr note stay asked', ['glab mr merge 1', 'glab api -X POST x', 'glab variable set A b', 'glab mr note 1 -m x', 'glab mr close 1', 'glab repo delete x'].every((line) => glabBlock(line)?.key === 'ask'), JSON.stringify(prWanted.ask.filter((rule) => rule.includes('glab'))))
+  check('AC-2.6: with the pr group glab mr create / update are not blocked by ask', ['glab mr create --title x', 'glab mr update 3 --ready'].every((line) => glabBlock(line) === null), prWanted.ask.filter((rule) => rule.includes('glab')).join(' '))
+
   rmSync(root, { recursive: true, force: true })
 }
 
