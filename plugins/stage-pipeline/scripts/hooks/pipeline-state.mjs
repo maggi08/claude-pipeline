@@ -419,6 +419,22 @@ export function securityModel(config) {
   return raw.match(/^[\w.-]+/)?.[0].toLowerCase() ?? null
 }
 
+/** The raw `force_publish` value of the config (backticks and `*` stripped, as written), or null when there is no such line. */
+export function forcePublishRaw(config) {
+  return config.match(/^[ \t]*[-*][ \t]*force_publish:[ \t]*[`*]*([^\s#`*]*)/m)?.[1] ?? null
+}
+
+/**
+ * `force_publish` from the config (VT-22): what a force run does when it closes — `pr` (push and a PR or MR), `push` (push and a link), `off` (nothing, as before 0.33).
+ * No line: `pr`; a line with an empty value reads as `off`. Case does not matter, backticks and `*` are stripped; any other value reads as `off` — a typo must not publish (D8). `publish.mjs --check` names it.
+ */
+export function forcePublish(config) {
+  const raw = forcePublishRaw(config)
+  if (raw === null) return 'pr'
+  const value = raw.toLowerCase()
+  return value === 'pr' || value === 'push' ? value : 'off'
+}
+
 /**
  * An open "Force run" block (the last one without "completed" in the heading): the heading, the date from it
  * (`2026-09-30`, `2026-09-30b`, `28.09.2026`; `unreadDate` — the heading has a date in another form) and the text up to the next `## ` section.
@@ -445,7 +461,7 @@ const UNREAD_DATE = new RegExp(
 )
 
 /** The `main_branch` of a repo's config text, or undefined when the line is absent. */
-const configuredMain = (configText) => (configText ?? '').match(/^[ \t]*-[ \t]*main_branch:[ \t]*[`*]*([\w./-]+)/m)?.[1]
+export const configuredMain = (configText) => (configText ?? '').match(/^[ \t]*-[ \t]*main_branch:[ \t]*[`*]*([\w./-]+)/m)?.[1]
 
 /**
  * The PR target of a repo: `origin/<main_branch>` of its config (`main` when the line is absent), or null when that ref does not exist.

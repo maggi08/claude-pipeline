@@ -205,6 +205,7 @@ const UNITS = [
   { id: 'vt17f2', weight: 8 }, // VT-17 final-checks fix round 2: an unwritable lock/data dir does not stop run-check, the session ↔ task pair (D9 layout), one ps per snapshot, browsers outside the lower half, no background without taskpolicy, a paused task holds the call of a session that has its browser, the peak key, the card's labels
   { id: 'vt17f4', weight: 4 }, // VT-17 after the run: the open chats of a card (title, last prompt, guessed id of a tab without --resume), the /monitor command (open, stop)
   { id: 'vt17f3', weight: 6 }, // VT-17 final-checks fix round 3: a snapshot with a ready table removes no registry entry, one short file lock with the caller's path and text, a pair with no task does not cover the folder's task, the resume wakes a paused tree when the registry cannot be written, nice 19 without admission
+  { id: 'vt22s1', weight: 6 }, // VT-22 stage 1: force_publish key, publish.mjs --check / --plan / --record on a bare origin with fake gh and glab: modes, host, ask/deny rules, draft, marker, GitLab, push mode, record, reads only
   { id: 'vt19s1', weight: 3 }, // VT-19 stage 1: a session sits under the task of its current folder (the transcript's tail), one rule for the snapshot, the pause and the hook, the repo label, the key of a task outside the repo
   { id: 'vt17s4', weight: 2 }, // VT-17 stage 4: the session-wait hook (turn-ended, question, permission, elicitation, cleared, subagent, never blocks) and the waiting field of monitor.mjs
 ]
@@ -13600,6 +13601,235 @@ if (unit('vt19s1')) {
     for (const [name, value] of [['STAGE_PIPELINE_DATA_DIR', saved.data], ['STAGE_PIPELINE_LOCK_DIR', saved.lock]]) { if (value === undefined) delete process.env[name]; else process.env[name] = value }
     rmSync(root, { recursive: true, force: true })
   }
+}
+
+if (unit('vt22s1')) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'vt22s1-')))
+  const PUBLISH = join(PLUGIN, 'publish.mjs')
+  const ps = await import(join(PLUGIN, 'hooks/pipeline-state.mjs'))
+  const pub = await import(PUBLISH)
+  const rules = await import(join(PLUGIN, 'hooks/permission-rules.mjs'))
+  const nodeDir = dirname(process.execPath)
+
+  // AC-1.1: the key.
+  const key = (line) => ps.forcePublish(`# cfg\n${line}\n`)
+  check('AC-1.1: no force_publish line reads as pr; push and off as written; `PR` and **push** lose the marks; anything else is off', ps.forcePublish('- main_branch: dev\n') === 'pr' && key('- force_publish: push') === 'push' && key('- force_publish: off') === 'off' && key('- force_publish: `PR`') === 'pr' && key('- force_publish: **push**') === 'push' && key('- force_publish: maybe') === 'off' && key('- force_publish: <pr | push | off>') === 'off', [key('- force_publish: `PR`'), key('- force_publish: **push**'), key('- force_publish: maybe')].join(','))
+
+  check('AC-1.1: an empty value and a `*` bullet — an empty value reads as off, a `*` line is read like a `-` line', key('- force_publish:') === 'off' && key('- force_publish:   ') === 'off' && key('* force_publish: off') === 'off' && key('* force_publish: push') === 'push', [key('- force_publish:'), key('* force_publish: off'), key('* force_publish: push')].join(','))
+
+  // The fake CLIs answer reads and log every call; any other call exits 9.
+  const bin = join(root, 'bin')
+  const bin2 = join(root, 'bin-gh-only')
+  mkdirSync(bin, { recursive: true })
+  mkdirSync(bin2, { recursive: true })
+  const fakeCli = (name, view) => `#!/bin/sh\necho "${name} $*" >> "$FAKE_LOG"\ncase "$1 $2" in\n"auth status") [ "$FAKE_AUTH" = fail ] && exit 1; exit 0;;\n${view}\nesac\nexit 9\n`
+  const gh = fakeCli('gh', '"pr view") [ -f "$FAKE_PR" ] && cat "$FAKE_PR" && exit 0; echo "no pull requests found" >&2; exit 1;;')
+  const glab = fakeCli('glab', '"mr list") [ -f "$FAKE_PR" ] && cat "$FAKE_PR" && exit 0; echo "[]"; exit 0;;')
+  for (const [dir, name, text] of [[bin, 'gh', gh], [bin, 'glab', glab], [bin2, 'gh', gh]]) writeFileSync(join(dir, name), text, { mode: 0o755 })
+  const gitBin = execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim()
+  const bare = join(root, 'bare-path')
+  mkdirSync(bare, { recursive: true })
+  symlinkSync(gitBin, join(bare, 'git'))
+
+  // A repo with a bare origin; `insteadOf` sends the GitHub / GitLab URL to the bare repo, so push and ls-remote work and the host is still seen.
+  const origin = join(root, 'origin.git')
+  const repo = join(root, 'app')
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin])
+  repoAt(repo, 'main')
+  const GH_URL = 'https://github.com/acme/app.git'
+  const GL_URL = 'git@gitlab.example.com:grp/app.git'
+  const setHost = (url) => {
+    spawnSync('git', ['config', '--unset-all', `url.${origin}.insteadOf`], { cwd: repo })
+    git(repo, 'config', `url.${origin}.insteadOf`, url)
+    spawnSync('git', ['remote', 'remove', 'origin'], { cwd: repo })
+    git(repo, 'remote', 'add', 'origin', url)
+    spawnSync('git', ['fetch', '-q', 'origin'], { cwd: repo })
+  }
+  setHost(GH_URL)
+  git(repo, 'push', '-q', 'origin', 'main:dev')
+  git(repo, 'checkout', '-q', '-b', 'feat/x')
+  write(repo, { 'src/b.ts': 'export const b = 2\n' })
+  git(repo, 'add', '-A')
+  git(repo, 'commit', '-qm', 'feature')
+
+  const TICKET = 'T-9'
+  const taskDir = join(repo, '.claude/tasks', TICKET)
+  const CONFIG = (extra = '') => `- task_path: .claude/tasks/\n- main_branch: dev\n${extra}`
+  const BLOCK = (field, { closed = true, blocker = '' } = {}) => `## Force-прогон 2026-12-01${closed ? ' — завершён' : ''}\nРежим: автономно.\nПодтверждено: 2026-12-01 — ответы интервью\n${field ? `Публикация: ${field}\n` : ''}${blocker ? `Блокеры: ${blocker}\n` : ''}\n`
+  const journal = (force, { en = false } = {}) => (en ? `# ${TICKET}: task\nLanguage: en\nBranch: \`feat/x\`\n\n## Status: stage 1\n\n${force.replace('Force-прогон', 'Force run').replace('завершён', 'completed').replace('Публикация:', 'Publication:')}## Stages\n\n### Stage 1: a  [status: done]\n` : stages(TICKET, 'feat/x', { force, status: 'done' }))
+  const setup = (force, { config = CONFIG(), en = false } = {}) => write(repo, { '.claude/pipeline.config.md': config, [`.claude/tasks/${TICKET}/STAGES.md`]: journal(force, { en }), [`.claude/tasks/${TICKET}/PR.md`]: '# Title\n\nWhat changed: the thing.\n' })
+  const logFile = join(root, 'cli.log')
+  const prFile = join(root, 'pr.json')
+  const home = join(root, 'home')
+  mkdirSync(join(home, '.claude'), { recursive: true })
+  let n = 0
+  const run = (mode, { path = `${bin}:${nodeDir}:/usr/bin:/bin`, extra = [], auth = 'ok', at = repo, dataDir = join(root, `data-${n++}`) } = {}) => {
+    const out = spawnSync(process.execPath, [PUBLISH, mode, taskDir, ...extra], { cwd: at, encoding: 'utf8', env: { PATH: path, HOME: home, STAGE_PIPELINE_DATA_DIR: dataDir, FAKE_LOG: logFile, FAKE_PR: prFile, FAKE_AUTH: auth } })
+    return { ...out, dataDir, commands: out.stdout.split('\n').filter((line) => line.startsWith('$ ')).map((line) => line.slice(2)) }
+  }
+  const noPr = () => rmSync(prFile, { force: true })
+  const remoteBranches = () => execFileSync('git', ['ls-remote', '--heads', origin], { encoding: 'utf8' })
+
+  // AC-1.2: check on GitHub with an authorized gh, a feature branch, main_branch dev.
+  setup(BLOCK(''))
+  noPr()
+  const ok = run('--check')
+  check('AC-1.2: --check on GitHub, gh logged in, feature branch, main_branch dev — one line with mode, host, CLI, target dev and "no PR", exit 0', ok.status === 0 && ok.stdout.trim().split('\n').length === 1 && /^pr — PR в dev через gh \(github\.com, gh авторизован; открытого PR нет\)$/.test(ok.stdout.trim()), `${ok.status} ${ok.stdout} ${ok.stderr}`)
+  writeFileSync(prFile, JSON.stringify({ number: 12, url: 'https://github.com/acme/app/pull/12', isDraft: true, state: 'OPEN', body: 'x' }))
+  check('AC-1.2: an open PR of the branch is named in the line', /открытый PR #12/.test(run('--check').stdout))
+  noPr()
+  const noAuth = run('--check', { auth: 'fail' })
+  const noGh = run('--check', { path: `${bare}:${nodeDir}` })
+  check('AC-1.2: gh not logged in or not installed — the line names it and the exit is not 0', noAuth.status === 1 && /gh не авторизован/.test(noAuth.stdout) && noGh.status === 1 && /gh не установлен/.test(noGh.stdout), `${noAuth.stdout}|${noGh.stdout}`)
+  setup(BLOCK(''), { en: true })
+  const enLine = run('--check')
+  check('AC-1.2: the line is in the task language (en)', /^pr — PR into dev through gh \(github\.com, gh logged in; no open PR\)$/.test(enLine.stdout.trim()), enLine.stdout)
+  setup(BLOCK(''), { config: CONFIG('- force_publish: maybe\n') })
+  const typo = run('--check')
+  check('AC-1.1: a value that is none of pr, push, off reads as off and --check names it', typo.status === 1 && /^off — .*maybe/.test(typo.stdout), typo.stdout)
+  setup(BLOCK(''), { config: CONFIG('- force_publish: off\n') })
+  const keyOff = run('--check')
+  check('AC-1.1: force_publish: off — no publication, exit 1', keyOff.status === 1 && /^off — без публикации/.test(keyOff.stdout), keyOff.stdout)
+  setup(BLOCK(''))
+
+  // AC-1.3: the exact commands against the ask and deny rules of the settings.
+  const settings = join(home, '.claude/settings.json')
+  writeFileSync(settings, JSON.stringify({ permissions: { ask: ['Bash(git push *)'] } }))
+  const asked = run('--check')
+  check('AC-1.3: the push under an ask rule — the line names the command, the rule and the settings file, exit 1', asked.status === 1 && asked.stdout.includes('git push -u origin feat/x') && asked.stdout.includes('Bash(git push *)') && asked.stdout.includes(settings) && /ask/.test(asked.stdout), asked.stdout)
+  writeFileSync(settings, JSON.stringify({ permissions: { deny: ['Bash(gh pr create *)'] } }))
+  const denied = run('--check')
+  check('AC-1.3: the PR creation under a deny rule is named too', denied.status === 1 && denied.stdout.includes('gh pr create') && denied.stdout.includes('deny'), denied.stdout)
+  rmSync(settings)
+
+  // AC-1.4: no publication from an integration branch, a detached HEAD, a repo with no origin; the plan prints no command.
+  setup(BLOCK('pr — PR в dev через gh'))
+  const both = () => [run('--check'), run('--plan', { extra: ['--title', 'T'] })]
+  git(repo, 'checkout', '-q', 'main')
+  const onMain = both()
+  git(repo, 'checkout', '-q', '-b', 'dev')
+  const onDev = both()
+  git(repo, 'checkout', '-q', '--detach', 'feat/x')
+  const detached = both()
+  git(repo, 'checkout', '-q', 'feat/x')
+  git(repo, 'branch', '-q', '-D', 'dev')
+  git(repo, 'remote', 'remove', 'origin')
+  const orphan = both()
+  setHost(GH_URL)
+  const says = (pair, re) => pair.every((r) => r.status === 1 && re.test(r.stdout)) && pair[1].commands.length === 0
+  check('AC-1.4: on main, on the main_branch dev, with a detached HEAD or no origin — --check and --plan say no publication and why; --plan prints no command', says(onMain, /интеграционная/) && says(onDev, /dev — интеграционная/) && says(detached, /detached/) && says(orphan, /нет remote origin/), JSON.stringify([onMain, onDev, detached, orphan].map((p) => p.map((r) => r.stdout))))
+
+  // AC-1.5: a clean closed block — push and `gh pr create` without --draft; a blocker — with --draft; the body file is PR.md plus the marker, with no blocker in it.
+  setup(BLOCK('pr — PR в dev через gh'))
+  noPr()
+  const clean = run('--plan', { extra: ['--title', 'Add the thing'] })
+  const bodyOf = (r) => readFileSync(join(r.dataDir, 'publish', `${TICKET}-body.md`), 'utf8')
+  check('AC-1.5: a clean block, no PR — git push -u origin <branch> and gh pr create --base dev --head <branch> --title … --body-file …, no --draft', clean.status === 0 && clean.commands[0] === 'git push -u origin feat/x' && /^gh pr create --base dev --head feat\/x --title 'Add the thing' --body-file \S+$/.test(clean.commands[1]) && !clean.stdout.includes('--draft'), clean.stdout + clean.stderr)
+  check('AC-1.5: the body file is PR.md with the hidden marker of its hash', bodyOf(clean).startsWith('# Title') && pub.bodyIsOurs(TICKET, bodyOf(clean)) && /<!-- stage-pipeline T-9 sha256:[0-9a-f]{64} -->\s*$/.test(bodyOf(clean)))
+  setup(BLOCK('pr — PR в dev через gh', { blocker: 'B1 — нужен ответ про токен' }))
+  const draft = run('--plan', { extra: ['--title', 'Add the thing'] })
+  check('AC-1.5: an open blocker — gh pr create with --draft, the body file is the same PR.md and carries no blocker', draft.status === 0 && /--draft$/m.test(draft.commands[1] ?? '') && !/B1|токен/.test(bodyOf(draft)), draft.stdout + draft.stderr)
+
+  const reportAt = join(taskDir, 'checks', 'pro-review-1.md')
+  mkdirSync(join(taskDir, 'checks'), { recursive: true })
+  writeFileSync(reportAt, '# pro-review\nFindings: critical 0 · major 1 · minor 0 · Вердикт: Request changes\n')
+  const soon = new Date(Date.now() + 60_000)
+  utimesSync(reportAt, soon, soon)
+  setup(BLOCK('pr — PR в dev через gh'))
+  const notReady = run('--plan', { extra: ['--title', 'Add the thing'] })
+  check('AC-1.5: a checker report with a major finding and no outcome — --draft, the body is PR.md plus the marker with no blocker', notReady.status === 0 && /--draft$/m.test(notReady.commands[1] ?? '') && bodyOf(notReady).startsWith('# Title') && !/major|pro-review/i.test(bodyOf(notReady)), notReady.stdout + notReady.stderr)
+  rmSync(join(taskDir, 'checks'), { recursive: true, force: true })
+  setup(BLOCK('pr — PR в dev через gh'), { config: CONFIG('- e2e: `npm run e2e`\n') })
+  const redGate = run('--plan', { extra: ['--title', 'Add the thing'] })
+  check('AC-1.5: a CI gate that is not green — --draft, the body is PR.md plus the marker with no blocker', redGate.status === 0 && /--draft$/m.test(redGate.commands[1] ?? '') && bodyOf(redGate).startsWith('# Title') && !/e2e/.test(bodyOf(redGate)), redGate.stdout + redGate.stderr)
+  setup(BLOCK('pr — PR в dev через gh'))
+
+  // AC-1.6: an open PR — the body is replaced only when it still carries our marker with the matching hash.
+  setup(BLOCK('pr — PR в dev через gh'))
+  const ours = pub.bodyWithMarker(TICKET, '# Title\n\nWhat changed: the thing.\n')
+  const pr = (body, isDraft) => writeFileSync(prFile, JSON.stringify({ number: 12, url: 'https://github.com/acme/app/pull/12', isDraft, state: 'OPEN', body }))
+  pr(ours, true)
+  const replace = run('--plan', { extra: ['--title', 'T'] })
+  check('AC-1.6: our marker, hash matches, the PR is draft and the run is clean — push, gh pr edit, gh pr ready', replace.commands.length === 3 && replace.commands[0].startsWith('git push') && /^gh pr edit 12 --body-file /.test(replace.commands[1]) && replace.commands[2] === 'gh pr ready 12', replace.stdout)
+  pr(ours.replace('the thing', 'the thing, edited by a person'), false)
+  const edited = run('--plan', { extra: ['--title', 'T'] })
+  pr('# a PR a person opened\n', false)
+  const foreign = run('--plan', { extra: ['--title', 'T'] })
+  check('AC-1.6: a body with a changed hash or no marker — only the push, and the plan says the body was edited by hand', edited.commands.length === 1 && /правили руками/.test(edited.stdout) && foreign.commands.length === 1 && /правили руками/.test(foreign.stdout), edited.stdout + foreign.stdout)
+  setup(BLOCK('pr — PR в dev через gh', { blocker: 'B1 — открыт' }))
+  pr(ours, true)
+  check('AC-1.6: a draft PR stays draft while the run is not clean — no gh pr ready', !run('--plan', { extra: ['--title', 'T'] }).stdout.includes('gh pr ready'))
+  noPr()
+
+  // AC-1.3: the commands of an open PR are checked too; argument parsing.
+  pr(ours, true)
+  writeFileSync(settings, JSON.stringify({ permissions: { ask: ['Bash(gh pr ready *)'] } }))
+  const readyAsked = run('--check')
+  check('AC-1.3: an open PR and an ask rule on `gh pr ready *` — --check names the command, exit 1', readyAsked.status === 1 && readyAsked.stdout.includes('gh pr ready 12') && readyAsked.stdout.includes('Bash(gh pr ready *)'), readyAsked.stdout)
+  rmSync(settings)
+  noPr()
+  const pathFirst = spawnSync(process.execPath, [PUBLISH, taskDir, '--check'], { cwd: repo, encoding: 'utf8', env: { PATH: `${bin}:${nodeDir}:/usr/bin:/bin`, HOME: home, STAGE_PIPELINE_DATA_DIR: join(root, 'data-pf'), FAKE_LOG: logFile, FAKE_PR: prFile, FAKE_AUTH: 'ok' } })
+  check('AC-1.2: the task path may come before --check', pathFirst.status === 0 && /^pr — /.test(pathFirst.stdout), pathFirst.stdout + pathFirst.stderr)
+  const multiline = run('--plan', { extra: ['--title', 'first\nsecond\r\nthird'] })
+  check('AC-1.5: a newline in the title is a space — every command stays on one `$ ` line', multiline.status === 0 && /--title 'first second third' /.test(multiline.commands[1] ?? '') && multiline.stdout.split('\n').every((line) => !line.length || /^(\$ |[^\s$])/.test(line) || /^\s/.test(line)), multiline.stdout)
+
+  // AC-1.7: GitLab.
+  setup(BLOCK('pr — MR в dev через glab'))
+  setHost(GL_URL)
+  const mr = run('--plan', { extra: ['--title', 'T'] })
+  check('AC-1.7: GitLab with a logged-in glab — glab mr create --target-branch dev, no --draft on a clean run', mr.status === 0 && /^glab mr create --source-branch feat\/x --target-branch dev --title T --description "\$\(cat \S+\)" --yes$/.test(mr.commands[1]), mr.stdout + mr.stderr)
+  setup(BLOCK('pr — MR в dev через glab', { blocker: 'B1 — открыт' }))
+  check('AC-1.7: the same with an open blocker carries --draft', /--yes --draft$/.test(run('--plan', { extra: ['--title', 'T'] }).commands[1] ?? ''))
+  setup(BLOCK('pr — MR в dev через glab'))
+  const noGlab = run('--plan', { path: `${bin2}:${nodeDir}:/usr/bin:/bin`, extra: ['--title', 'T'] })
+  check('AC-1.7: no glab — only the push, the new-MR link (target dev) and the path to PR.md', noGlab.status === 0 && noGlab.commands.length === 1 && noGlab.stdout.includes('https://gitlab.example.com/grp/app/-/merge_requests/new?merge_request[source_branch]=feat/x&merge_request[target_branch]=dev') && noGlab.stdout.includes(join(taskDir, 'PR.md')) && !/glab mr create/.test(noGlab.stdout), noGlab.stdout)
+  const checkNoGlab = run('--check', { path: `${bin2}:${nodeDir}:/usr/bin:/bin` })
+  check('AC-1.7: --check on GitLab without glab — push and a link, exit 0', checkNoGlab.status === 0 && /push и ссылка на новый MR/.test(checkNoGlab.stdout), checkNoGlab.stdout)
+  setHost(GH_URL)
+
+  // AC-1.8: push mode, off, a block with no field.
+  setup(BLOCK('push — push и ссылка'))
+  const pushMode = run('--plan', { extra: ['--title', 'T'] })
+  check('AC-1.8: mode push — the push and the compare link, no PR command', pushMode.status === 0 && pushMode.commands.length === 1 && pushMode.stdout.includes('https://github.com/acme/app/compare/dev...feat/x?expand=1'), pushMode.stdout)
+  setup(BLOCK('off — ответ интервью'))
+  const offMode = run('--plan', { extra: ['--title', 'T'] })
+  setup(BLOCK(''))
+  const noField = run('--plan', { extra: ['--title', 'T'] })
+  check('AC-1.8: the Publication field off — no command; a block with no field — no command and how to publish by hand', offMode.status === 1 && offMode.commands.length === 0 && noField.status === 1 && noField.commands.length === 0 && /вручную/.test(noField.stdout) && noField.stdout.includes('PR.md'), offMode.stdout + noField.stdout)
+  setup(BLOCK('pr — PR в dev через gh', { closed: false }))
+  check('AC-1.8: an open Force block is not published', run('--plan', { extra: ['--title', 'T'] }).commands.length === 0)
+
+  // AC-1.9: record.
+  setup(BLOCK('pr — PR в dev через gh'))
+  noPr()
+  const before = run('--record')
+  const recorded = pub.publicationOf(taskDir, before.dataDir)
+  check('AC-1.9: the push did not reach origin — the not-published line and a record of it', before.status === 1 && /Публикация: не опубликовано — push не дошёл/.test(before.stdout) && recorded?.outcome === 'not_published' && recorded.branch === 'feat/x', before.stdout + JSON.stringify(recorded))
+  git(repo, 'push', '-q', '-u', 'origin', 'feat/x')
+  pr(ours, true)
+  const after = run('--record')
+  const kept = pub.publicationOf(taskDir, after.dataDir)
+  check('AC-1.9: origin/<branch> = HEAD and an open draft PR — the line carries the URL and (draft), the record has number, URL, head, outcome published', after.status === 0 && after.stdout.trim() === 'Публикация: https://github.com/acme/app/pull/12 (draft)' && kept?.outcome === 'published' && kept.number === 12 && kept.draft === true && kept.head === git(repo, 'rev-parse', 'HEAD').trim() && kept.ticket === TICKET, after.stdout + JSON.stringify(kept))
+  noPr()
+  const pushedOnly = run('--record')
+  check('AC-1.9: pushed, no PR to read — "push — …" and outcome pushed', pushedOnly.status === 0 && /^Публикация: push — /.test(pushedOnly.stdout) && pub.publicationOf(taskDir, pushedOnly.dataDir)?.outcome === 'pushed', pushedOnly.stdout)
+
+  // AC-1.10: reads only.
+  const logged = existsSync(logFile) ? readFileSync(logFile, 'utf8').split('\n').filter(Boolean) : []
+  const READ = /^(?:gh (?:auth status|pr view)|glab (?:auth status|mr list))\b/
+  check('AC-1.10: every gh / glab call the script made is a read that forceNever lets through, and there were calls', logged.length > 5 && logged.every((line) => READ.test(line) && rules.forceNever(line) === null), logged.filter((line) => !READ.test(line)).join('|'))
+  git(repo, 'push', '-q', 'origin', '--delete', 'feat/x')
+  const rerun = [run('--check'), run('--plan', { extra: ['--title', 'T'] })]
+  check('AC-1.10: --check and --plan push nothing: origin has no feat/x after them', rerun.every((r) => r.status === 0) && !remoteBranches().includes('feat/x'), remoteBranches() + rerun.map((r) => r.stdout + r.stderr).join('|'))
+  check('AC-1.10: forceNever refuses what the script must never run (a push, a PR create, an edit, a ready) and lets its reads through', ['git push -u origin feat/x', 'gh pr create --base dev', 'gh pr edit 12 --body-file x', 'gh pr ready 12', 'glab mr create --target-branch dev', 'glab mr update 3 --ready'].every((line) => rules.forceNever(line)) && ['git ls-remote origin refs/heads/x', 'git remote get-url origin', 'git rev-parse HEAD', 'gh pr view feat/x --json number', 'glab mr list --source-branch x'].every((line) => rules.forceNever(line) === null))
+  // Quoting: a title with quotes and spaces survives the shell as one word.
+  setup(BLOCK('pr — PR в dev через gh'))
+  noPr()
+  const nasty = `it's "x" $(touch ${join(root, 'pwned')}) ; rm`
+  const quoted = run('--plan', { extra: ['--title', nasty] })
+  const word = execFileSync('/bin/sh', ['-c', `printf '%s\\n' ${(quoted.commands[1] ?? '').replace(/^gh pr create /, '')}`], { encoding: 'utf8' }).split('\n')
+  check('AC-1.10: a title with quotes, a $() and a semicolon reaches the shell as one word; nothing ran', word.includes(nasty) && !existsSync(join(root, 'pwned')), JSON.stringify(word))
+  rmSync(root, { recursive: true, force: true })
 }
 
 if (MODE === 'serial') for (const late of lateChecks) late(DATA)

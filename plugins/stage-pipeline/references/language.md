@@ -71,6 +71,7 @@ The markers that scripts and hooks read from STAGES.md, `checks/`, the Force run
 | Force block field (the line the hooks require) | `Confirmed: <date> — <what>` | `Подтверждено: <дата> — <что>` |
 | Force block field | `Blockers:` | `Блокеры:` |
 | Force block field, new (written by the orchestrator at the interview) | `Stage dependencies:` | `Зависимости этапов:` |
+| Force block field, new (written by the orchestrator at the interview from `publish.mjs --check`: the mode of this run and the result of the check, `pr — …`, `push — …`, `off — <why>`) | `Publication:` | `Публикация:` |
 | Force block field, new: the 12 interview categories, each with its status (Clear / Partially / Not covered) | `Taxonomy:` | `Таксономия:` |
 | Force block field, new (from the interview probe) | `Checked before start: <fact> — <evidence>` | `Проверено до старта: <факт> — <чем подтверждено>` |
 | Force block field, new (from the interview probe) | `Not proven:` | `Не доказано:` |
