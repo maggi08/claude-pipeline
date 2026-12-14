@@ -27,8 +27,8 @@ import { withFileLock, writeJsonAtomic } from './file-state.mjs'
 import { lastForceBlock } from './journal-check.mjs'
 import { blockPublication } from './markers.mjs'
 import { collectDigest, taskRepo } from './run-digest.mjs'
-import { askRules, bashRulePattern, forceNever, permissionRules, settingsFiles } from './hooks/permission-rules.mjs'
-import { configuredMain, forcePublish, forcePublishRaw, integrationRefs, isCurrentTask, pluginDataDir, readPipelineState, readTaskFile, realOr, taskBranches, taskLanguage } from './hooks/pipeline-state.mjs'
+import { bashRulePattern, forceNever, permissionRules, settingsFiles } from './hooks/permission-rules.mjs'
+import { configuredMain, forcePublish, forcePublishRaw, integrationRefs, isCurrentTask, mainRoot, pluginDataDir, readPipelineState, readTaskFile, realOr, taskBranches, taskLanguage } from './hooks/pipeline-state.mjs'
 
 // Lines for the user. Russian is the default task language; the Russian lines are allowlisted in scripts/cyrillic-allowlist.json.
 const TEXT = {
@@ -160,7 +160,9 @@ export function taskState(taskDir, state) {
   const worktree = taskWorktree(state.worktree, { ticket, stages, branches, current: false })
   // another worktree: its own state, with the branch read there (a worktree without a config of its own falls back to the caller's config)
   const own = realOr(worktree) === realOr(state.worktree) ? state : { ...(readPipelineState(worktree) ?? state), worktree, branch: read('git', ['symbolic-ref', '--short', '-q', 'HEAD'], worktree).out || null }
-  return { ...own, ticket, mismatch: own.branch && !isCurrentTask(ticket, branches, own.branch) ? own.branch : null }
+  // the session runs on the settings of ITS project (the main tree; `settings.local.json` is not in a linked worktree): permissions are read from the caller's root, the main tree and the task's root
+  const settingsRoots = [...new Set([state.root, mainRoot(state.worktree), own.root].filter(Boolean).map(realOr))]
+  return { ...own, settingsRoots, ticket, mismatch: own.branch && !isCurrentTask(ticket, branches, own.branch) ? own.branch : null }
 }
 
 /** What the repo and the host allow, from reads only. `stop` — the reason nothing will be published, else null. */
@@ -186,7 +188,7 @@ function situation(state, main, mode, lang) {
     facts.cliProblem = auth.missing ? t.noCli(facts.cli) : auth.ok ? null : t.noAuth(facts.cli)
     if (auth.ok) facts.pr = openPr(facts.cli, state.branch, main, cwd)
     // glab is not covered by the user's allow rules: the MR is not opened through it, the plan ends with the link (the push itself is checked on its own)
-    if (auth.ok && facts.cli === 'glab' && permitProblem(cliCommands({ ...facts, cliReady: true }), state.root)) Object.assign(facts, { cliReady: false, glabNotAllowed: true })
+    if (auth.ok && facts.cli === 'glab' && permitProblem(cliCommands({ ...facts, cliReady: true }), state)) Object.assign(facts, { cliReady: false, glabNotAllowed: true })
   }
   return facts
 }
@@ -233,8 +235,8 @@ const cliCommands = (facts) => [
 const publicationCommands = (facts, withCli) => [pushCommand(facts), ...(withCli ? cliCommands(facts) : [])]
 
 /** Whether the permission mode of the settings lets every command through (`auto`, `bypassPermissions`). */
-const permissiveMode = (projectDir) =>
-  settingsFiles(projectDir).some((file) => {
+const permissiveMode = (files) =>
+  files.some((file) => {
     try {
       return ['auto', 'bypassPermissions'].includes(JSON.parse(readFileSync(file, 'utf8'))?.permissions?.defaultMode)
     } catch {
@@ -246,14 +248,15 @@ const permissiveMode = (projectDir) =>
  * What stops one of the commands: the first deny or ask rule of the settings (`{ command, rule, kind, source }`), or a command that no allow rule covers
  * while the permission mode is not permissive (`{ command, kind: 'unallowed' }`: in the default mode it asks like an ask rule does). Null when every command goes through.
  */
-function permitProblem(commands, projectDir) {
-  const files = settingsFiles(projectDir)
-  const rules = [...permissionRules('deny', files).filter(({ rule }) => rule.startsWith('Bash')).map((r) => ({ ...r, kind: 'deny' })), ...askRules(projectDir).map((r) => ({ ...r, kind: 'ask' }))]
+function permitProblem(commands, state) {
+  const files = [...new Set((state.settingsRoots ?? [state.root]).flatMap((root) => settingsFiles(root)))]
+  const bashRules = (kind) => permissionRules(kind, files).filter(({ rule }) => rule.startsWith('Bash'))
+  const rules = [...bashRules('deny').map((r) => ({ ...r, kind: 'deny' })), ...bashRules('ask').map((r) => ({ ...r, kind: 'ask' }))]
   for (const command of commands) {
     const hit = rules.find(({ rule }) => bashRulePattern(rule)?.test(command))
     if (hit) return { command, rule: hit.rule, kind: hit.kind, source: hit.source }
   }
-  if (permissiveMode(projectDir)) return null
+  if (permissiveMode(files)) return null
   const allow = permissionRules('allow', files).filter(({ rule }) => /^Bash(?:\(\*?\))?$/.test(rule) || rule.startsWith('Bash('))
   const covered = (command) => allow.some(({ rule }) => /^Bash(?:\(\*?\))?$/.test(rule) || bashRulePattern(rule)?.test(command))
   const missing = commands.find((command) => !covered(command))
@@ -296,7 +299,7 @@ export function check(state, lang) {
   else if (kind === 'gitlab') what = t.willPushLinkNoCli(host, 'glab')
   else if (facts.cli) return no(facts.cliProblem)
   else what = t.willPushOnly(host)
-  const problem = permitProblem(publicationCommands(facts, mode === 'pr'), state.root)
+  const problem = permitProblem(publicationCommands(facts, mode === 'pr'), state)
   if (problem) return no(problemText(t, problem))
   return { line: `${mode} — ${what}`, exit: 0 }
 }
