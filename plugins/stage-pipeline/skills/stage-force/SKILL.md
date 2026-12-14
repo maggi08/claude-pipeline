@@ -1,6 +1,6 @@
 ---
 name: stage-force
-description: Autonomous run of a task through its stages — all questions are asked in ONE batch up front, then implementation (by the stage-implement subagent), checkers, fixes and commits run without stops to the end of all stages, while the main context keeps only summaries. While the Force block is open, push and PR are forbidden; after it closes the run publishes per `force_publish` (a push and a draft PR/MR by default). Use when the user asks to run the task autonomously, "force" / "without stopping" / "commit yourself", or explicitly starts /stage-force. Ends with a run summary and the publication line. RU triggers — «без остановок», «сам коммить», «force-режим»
+description: Autonomous run of a task through its stages — all questions are asked in ONE batch up front, then implementation (by the stage-implement subagent), checkers, fixes and commits run without stops to the end of all stages, while the main context keeps only summaries. While the Force block is open, push and PR are forbidden; after it closes the run publishes per `force_publish` (push and PR by default, a draft with blockers; GitLab: MR link). Use when the user asks to run the task autonomously, "force" / "without stopping" / "commit yourself", or explicitly starts /stage-force. Ends with a run summary and the publication line. RU triggers — «без остановок», «сам коммить», «force-режим»
 ---
 
 # Stage Force — the whole task, no stops in the middle
