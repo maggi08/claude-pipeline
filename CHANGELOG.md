@@ -5,6 +5,18 @@ Each entry records what changes for the person who runs the pipeline, not a list
 
 Update: `claude plugin update stage-pipeline` + restart Claude Code.
 
+## 0.33.0 — 2026-12-14
+
+### The default changes: a force run now pushes the branch and opens a PR when its Force block closes
+
+What changes against 0.32.0: until now force never pushed and never opened a PR. From 0.33.0, with no config line, a force run does both after the block is closed. `force_publish: off` in `.claude/pipeline.config.md` restores the old behaviour (nothing leaves the machine); `force_publish: push` pushes and prints a link to a new PR but opens none.
+
+- **What the run does.** After the Force block is renamed `— completed …` the run writes `PR.md` (the short form: the idea, what changed, how to test), pushes the branch and opens a PR/MR into `main_branch` through `gh` or `glab`, a draft when there are open blockers or red gates, and puts the link into the run summary. While the block is open `git push` and the PR commands stay forbidden (the `force-guard` hook). Merging and PR comments are never part of it. An integration branch, no `origin`, or no logged-in CLI means no publication, with the reason in the summary.
+- **The interview checks it.** `publish.mjs --check` verifies the permissions (`git push` and `gh pr create` not under an `ask` or deny rule, the CLI logged in) and writes the result into a new `Publication:` field of the Force block; a block without the field (opened before 0.33.0) publishes nothing and prints how to publish by hand.
+- **`/task-wrapup` outside force does not publish**, and writes the short form of `PR.md`; a force run follows its steps by path.
+- **The night queue and the limits.** A session that ended on a limit or a short failure after the block was closed, with the publication not recorded, gets exactly one more session after the reset (or at once) for the publication only; if that fails too, the run ends `completed` with the publication "not done". The morning summary has a `publication:` field per task: the PR URL (with `(draft)`), `push — <link>`, or `not published — <reason>`.
+- **Where.** New `scripts/publish.mjs` (`--check`, `--plan`, `--record`: it prints commands, the orchestrator runs them), `skills/stage-force/references/publication.md`, `force-run.mjs`, `force-queue.mjs`, `plan-check` (`force-no-publication`), the `pr` permission group, `/pipeline-init` (`force_publish: pr`), the README, the cheatsheet and the deck.
+
 ## 0.32.0 — 2026-11-26
 
 ### A stage review runs on the agent's own model, not on opus

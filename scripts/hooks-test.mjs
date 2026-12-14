@@ -207,6 +207,7 @@ const UNITS = [
   { id: 'vt17f3', weight: 6 }, // VT-17 final-checks fix round 3: a snapshot with a ready table removes no registry entry, one short file lock with the caller's path and text, a pair with no task does not cover the folder's task, the resume wakes a paused tree when the registry cannot be written, nice 19 without admission
   { id: 'vt22s1', weight: 6 }, // VT-22 stage 1: force_publish key, publish.mjs --check / --plan / --record on a bare origin with fake gh and glab: modes, host, ask/deny rules, draft, marker, GitLab, push mode, record, reads only
   { id: 'vt22s2', weight: 3 }, // VT-22 stage 2: plan-check force-no-publication (new / old block), the closed-digest next-step line, force-guard decisions unchanged with the new text, the pr group's three new commands
+  { id: 'vt22s3', weight: 4 }, // VT-22 stage 3: force-run.mjs after the block is closed — one more session for the publication only after a limit or a short failure, a second end the same way stops `completed`, a session that ends by itself is `completed`; the publication field of the force-queue summary for the three record kinds and no record
   { id: 'vt19s1', weight: 3 }, // VT-19 stage 1: a session sits under the task of its current folder (the transcript's tail), one rule for the snapshot, the pause and the hook, the repo label, the key of a task outside the repo
   { id: 'vt17s4', weight: 2 }, // VT-17 stage 4: the session-wait hook (turn-ended, question, permission, elicitation, cleared, subagent, never blocks) and the waiting field of monitor.mjs
 ]
@@ -13831,6 +13832,114 @@ if (unit('vt22s1')) {
   const word = execFileSync('/bin/sh', ['-c', `printf '%s\\n' ${(quoted.commands[1] ?? '').replace(/^gh pr create /, '')}`], { encoding: 'utf8' }).split('\n')
   check('AC-1.10: a title with quotes, a $() and a semicolon reaches the shell as one word; nothing ran', word.includes(nasty) && !existsSync(join(root, 'pwned')), JSON.stringify(word))
   rmSync(root, { recursive: true, force: true })
+}
+
+if (unit('vt22s3')) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'vt22s3-')))
+  const FORCE_RUN = join(PLUGIN, 'force-run.mjs')
+  const fq = await import(join(PLUGIN, 'force-queue.mjs'))
+  const bin = join(root, 'bin')
+  mkdirSync(bin, { recursive: true })
+  const node = process.execPath
+  // The fake `claude` of vt12s2, with scenarios that close the Force block first: `closelimit` dies on a five-hour limit, `closesleep` on computer_slept, `closeself` ends by itself.
+  const fake = `#!/usr/bin/env node
+const fs = require('fs')
+const path = require('path')
+const callsFile = path.join(__dirname, 'calls.jsonl')
+const seq = (process.env.FAKE_SEQ || 'closeself').split(',')
+const before = fs.existsSync(callsFile) ? fs.readFileSync(callsFile, 'utf8').split('\\n').filter(Boolean).length : 0
+const scenario = seq[Math.min(before, seq.length - 1)]
+fs.appendFileSync(callsFile, JSON.stringify({ argv: process.argv.slice(2), cwd: fs.realpathSync(process.cwd()), scenario }) + '\\n')
+${FAKE_STREAM}
+const now = Math.floor(Date.now() / 1000)
+const file = /journal of the task is (\\S+?);/.exec(process.argv[3])[1]
+const close = () => fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('## Force run 2026-12-14\\n', '## Force run 2026-12-14 — completed\\n'))
+out({ type: 'system', subtype: 'init' })
+if (scenario === 'closelimit') { close(); limitEvents('five_hour', now - 1000, "You've hit your session limit", null); process.exit(1) }
+else if (scenario === 'closeweekly') { close(); limitEvents('seven_day', now + 3 * 86400, "You've hit your weekly limit", null); process.exit(1) }
+else if (scenario === 'closesleep') { close(); out({ type: 'assistant', message: { content: [{ type: 'text', text: 'The computer went to sleep' }] }, apiError: 'computer_slept' }); process.exit(1) }
+else if (scenario === 'closeself') { close(); out({ type: 'result', subtype: 'success', is_error: false, result: 'done' }) }
+else if (scenario === 'publishself') out({ type: 'result', subtype: 'success', is_error: false, result: 'published' })
+`
+  writeFileSync(join(bin, 'claude'), fake)
+  writeFileSync(join(bin, 'caffeinate'), '#!/bin/sh\nexit 0\n')
+  execFileSync('chmod', ['+x', join(bin, 'claude'), join(bin, 'caffeinate')])
+  const repo = join(root, 'repo')
+  repoAt(repo, 'main')
+  git(repo, 'branch', 'VT-33/feat/q')
+  const stagesFile = join(repo, '.claude/tasks/VT-33/STAGES.md')
+  const journal = (field) => `# VT-33: publish\nBranch: \`VT-33/feat/q\`\n\n## Status: stage 1\n\n## Force run 2026-12-14\nMode: autonomous.\n${field}Confirmed: 2026-12-14 — interview answers\n\n## Stages\n\n### Stage 1: a  [status: in-progress]\n`
+  write(repo, { '.claude/pipeline.config.md': '- task_path: .claude/tasks/\n- main_branch: main\n', '.claude/tasks/VT-33/STAGES.md': 'x' })
+  const home = join(root, 'home')
+  mkdirSync(home, { recursive: true })
+  const calls = () => (existsSync(join(bin, 'calls.jsonl')) ? readFileSync(join(bin, 'calls.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)) : [])
+  let n = 0
+  const loop = (seq, field = 'Publication: PR into main through gh (github.com, gh logged in; no open PR)\n', before = () => {}) => {
+    rmSync(join(bin, 'calls.jsonl'), { force: true })
+    writeFileSync(stagesFile, journal(field))
+    const dataDir = join(root, `data-${n++}`)
+    before(dataDir)
+    const run = spawnSync(node, [FORCE_RUN, repo, 'VT-33'], { encoding: 'utf8', env: { PATH: `${bin}:${dirname(node)}:/usr/bin:/bin`, HOME: home, STAGE_PIPELINE_DATA_DIR: dataDir, FAKE_SEQ: seq, FORCE_RUN_WAIT_SCALE: '0' } })
+    const file = join(dataDir, 'force-runs/VT-33.jsonl')
+    const records = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)) : []
+    return { ...run, dataDir, outcomes: records.filter((r) => r.type === 'outcome'), statuses: records.filter((r) => r.type === 'status'), last: records.filter((r) => r.type === 'status').at(-1) }
+  }
+  const prompts = () => calls().map((c) => c.argv[1])
+  const ONLY = /the Force block is closed, only the publication is left: run \/stage-force, Output/i
+
+  // AC-3.1: a limit after the close, no record of a publication: exactly one more session with the publication prompt.
+  const one = loop('closelimit,publishself')
+  check('AC-3.1: the session died on a five-hour limit with the block closed and a pr field, no record — one more session after the reset whose prompt says only the publication is left; exit 0, completed', one.status === 0 && calls().length === 2 && !ONLY.test(prompts()[0]) && ONLY.test(prompts()[1]) && /references\/publication\.md/.test(prompts()[1]) && one.last?.status === 'completed' && one.statuses.map((s) => s.status).join() === 'waiting,continuing,completed' && one.outcomes[0].outcome === 'completed' && one.outcomes[0].endedOn === 'limit', `${one.status} ${one.stdout} ${JSON.stringify(one.statuses)} ${JSON.stringify(one.outcomes)}`)
+  const twice = loop('closelimit,closelimit,closelimit')
+  check('AC-3.1: the publication session ends on a limit again — stop, no third session, exit 0, completed, the publication is not done', twice.status === 0 && calls().length === 2 && twice.last?.status === 'completed' && twice.last.publication === 'not_done' && /not done/.test(twice.last.text), `${twice.status} ${twice.stdout} ${JSON.stringify(twice.last)}`)
+  const sleep = loop('closesleep,publishself')
+  check('AC-3.1: a short failure (computer_slept) after the close — one more session at once, no wait, the publication prompt', sleep.status === 0 && calls().length === 2 && ONLY.test(prompts()[1]) && !sleep.statuses.some((s) => s.status === 'waiting'), `${sleep.status} ${JSON.stringify(sleep.statuses)}`)
+  const sleepTwice = loop('closesleep,closesleep,closeself')
+  check('AC-3.1: a short failure again in the publication session — stop, two sessions, completed, not done', sleepTwice.status === 0 && calls().length === 2 && sleepTwice.last?.publication === 'not_done', `${sleepTwice.status} ${JSON.stringify(sleepTwice.last)}`)
+  const weekly = loop('closeweekly,publishself')
+  check('AC-3.1: a weekly limit after the close is no wait — one session, completed, the publication is not done', weekly.status === 0 && calls().length === 1 && weekly.last?.publication === 'not_done' && !weekly.statuses.some((s) => s.status === 'waiting'), `${weekly.status} ${JSON.stringify(weekly.last)}`)
+
+  // AC-3.2: ended by itself with the block closed — completed, no new session, published or not.
+  const self = loop('closeself,publishself')
+  check('AC-3.2: a session that ended by itself with the block closed and no record — completed, one session, no publication session', self.status === 0 && calls().length === 1 && self.last?.status === 'completed' && !self.statuses.some((s) => s.status === 'continuing'), `${self.status} ${JSON.stringify(self.statuses)}`)
+  const headOf = git(repo, 'rev-parse', 'VT-33/feat/q').trim()
+  const record = (dataDir, entry) => {
+    mkdirSync(dataDir, { recursive: true })
+    writeFileSync(join(dataDir, 'publications.json'), JSON.stringify({ [realpathSync(join(repo, '.claude/tasks/VT-33'))]: entry }))
+  }
+  const done = loop('closelimit,publishself', undefined, (dataDir) => record(dataDir, { head: headOf, outcome: 'published', url: 'https://github.com/acme/app/pull/7', draft: false }))
+  check('AC-3.1: a limit after the close but a record for the HEAD of the task exists — nothing left to publish, completed, one session', done.status === 0 && calls().length === 1 && done.last?.status === 'completed', `${done.status} ${JSON.stringify(done.statuses)}`)
+  const off = loop('closelimit,publishself', 'Publication: no publication — force_publish is off\n')
+  check('AC-3.1: the field says off — a limit after the close keeps the old outcome (error, exit 1), one session, no publication session', off.status === 1 && calls().length === 1 && off.outcomes[0].outcome !== 'completed' && !off.outcomes[0].endedOn, `${off.status} ${JSON.stringify(off.outcomes)}`)
+  const offRu = loop('closesleep,publishself', 'Публикация: off — ответ интервью\n')
+  check('AC-3.1: the Russian off field and a short failure after the close — old outcome, exit 1, one session', offRu.status === 1 && calls().length === 1 && !offRu.outcomes[0].endedOn, `${offRu.status} ${JSON.stringify(offRu.outcomes)}`)
+  const none = loop('closelimit,publishself', '')
+  check('AC-3.1: a block without the Publication field (opened before 0.33.0) — old outcome (error, exit 1), no publication session', none.status === 1 && calls().length === 1 && !none.outcomes[0].endedOn, `${none.status} ${JSON.stringify(none.outcomes)}`)
+  // A non-default dataDir of the loop: the record of the publication is looked up there, not in the default directory.
+  const otherData = join(root, 'data-other')
+  record(otherData, { head: headOf, outcome: 'published', url: 'https://github.com/acme/app/pull/7', draft: false })
+  rmSync(join(bin, 'calls.jsonl'), { force: true })
+  writeFileSync(stagesFile, journal('Publication: PR into main through gh (github.com, gh logged in; no open PR)\n'))
+  const oldPath = process.env.PATH
+  process.env.PATH = `${bin}:${dirname(node)}:/usr/bin:/bin`
+  process.env.FAKE_SEQ = 'closelimit,publishself'
+  const { runLoop } = await import(FORCE_RUN)
+  const inProc = await runLoop(repo, 'VT-33', { dataDir: otherData, scale: 0 }).finally(() => { process.env.PATH = oldPath; delete process.env.FAKE_SEQ })
+  check('AC-3.1: the loop is given a non-default dataDir — the record in it counts, nothing left to publish, one session, completed', inProc.ok && inProc.status === 'completed' && calls().length === 1, `${JSON.stringify(inProc)} ${calls().length}`)
+
+  // AC-3.3: the publication field of the summary.
+  const dir = join(repo, '.claude/tasks/VT-33')
+  const text = (entry, field = 'Publication: PR into main\n') => {
+    writeFileSync(stagesFile, journal(field).replace('## Force run 2026-12-14\n', '## Force run 2026-12-14 — completed\n'))
+    const dataDir = join(root, `data-q-${n++}`)
+    if (entry) record(dataDir, entry)
+    return fq.publicationText(repo, 'VT-33', dataDir)
+  }
+  check('AC-3.3: a published record — the PR URL; a draft one carries "(draft)"', text({ outcome: 'published', url: 'https://github.com/acme/app/pull/7', draft: false }) === 'https://github.com/acme/app/pull/7' && text({ outcome: 'published', url: 'https://github.com/acme/app/pull/7', draft: true }) === 'https://github.com/acme/app/pull/7 (draft)', text({ outcome: 'published', url: 'u', draft: true }))
+  check('AC-3.3: a pushed record — "push — <link>", the branch note without a link; a not_published one — "not published — <reason>"', text({ outcome: 'pushed', link: 'https://github.com/acme/app/pull/new/VT-33' }) === 'push — https://github.com/acme/app/pull/new/VT-33' && text({ outcome: 'pushed', link: null }) === 'push — the branch is on origin' && text({ outcome: 'not_published', reason: 'gh is not logged in' }) === 'not published — gh is not logged in', text({ outcome: 'not_published', reason: 'r' }))
+  check('AC-3.3: no record — "not published — no record" with the --plan command; no field in the block says so; mode off says force_publish is off', /^not published — no record \(to publish: node \S+publish\.mjs --plan /.test(text(null)) && /no Publication field/.test(text(null, '')) && text(null, 'Publication: off\n') === 'not published — force_publish is off', text(null))
+  writeFileSync(stagesFile, journal('Publication: PR into main\n'))
+  check('AC-3.3: a task whose Force block is still open has no publication field (nothing is due)', fq.publicationText(repo, 'VT-33', join(root, 'data-none')) === null)
 }
 
 if (unit('vt22s2')) {

@@ -24,6 +24,8 @@ import { isMain } from './main-guard.mjs'
 import { withFileLock, writeJsonAtomic } from './file-state.mjs'
 import { EXIT, TICKET, acquirePidLock, findOnPath, gitOk, numberFlag, prepareRun, prepareWorktree, runLoop, taskReadiness, ticketLockFile, waitUntil } from './force-run.mjs'
 import { blockerGate, lastForceBlock, openBlockers } from './journal-check.mjs'
+import { CLOSED_WORD, publicationMode } from './markers.mjs'
+import { publicationOf } from './publish.mjs'
 import { digestFilePath } from './run-digest.mjs'
 import { pluginDataDir, readDataJsonl, readPipelineState } from './hooks/pipeline-state.mjs'
 
@@ -205,13 +207,37 @@ function openBlockersOf(repo, ticket, dataDir = pluginDataDir()) {
   return openBlockers(block, blockerGate(dataDir, task.dir)).map((line) => line.replace(/\s+/g, ' ').trim())
 }
 
+/**
+ * The publication field of a task with a closed Force block (VT-22): the PR URL (with `(draft)`), `push — <link>` or `not published — <reason>` from the record of `publish.mjs --record`;
+ * no record — `not published — no record` and the hint of `publish.mjs --plan`. Null when the task has no closed block (nothing is due yet).
+ */
+export function publicationText(repo, ticket, dataDir = pluginDataDir()) {
+  let task = null
+  try {
+    task = readPipelineState(resolve(repo))?.tasks.find((item) => item.ticket === ticket) ?? null
+  } catch {
+    return null
+  }
+  const block = task ? lastForceBlock(task.stages) : null
+  if (!block || !CLOSED_WORD.test(block.heading)) return null
+  const mode = publicationMode(block.body)
+  const record = publicationOf(task.dir, dataDir)
+  if (record?.outcome === 'published' && record.url) return `${record.url}${record.draft ? ' (draft)' : ''}`
+  if (record?.outcome === 'pushed') return `push — ${record.link ?? 'the branch is on origin'}`
+  if (record?.outcome === 'not_published') return `not published — ${record.reason ?? 'no reason recorded'}`
+  const hand = `node ${join(SCRIPTS, 'publish.mjs')} --plan ${task.dir} --title "<title>"`
+  if (mode === null) return `not published — no record, the Force block has no Publication field (publish by hand: ${hand})`
+  if (mode === 'off') return 'not published — force_publish is off'
+  return `not published — no record (to publish: ${hand})`
+}
+
 const clip = (text, n = 160) => (text.length > n ? `${text.slice(0, n - 1)}…` : text)
 
 function summaryText(rows, stop, notRun) {
   const lines = ['# Force queue — morning summary', '']
   for (const row of rows) {
     const blockers = row.blockers === null ? 'blockers unknown (journal unreadable)' : row.blockers.length ? `${row.blockers.length} open blocker(s): ${row.blockers.map((b) => clip(b)).join(' | ')}` : 'no open blockers'
-    lines.push(`${row.ticket}: ${row.outcome}${row.detail ? ` (${row.detail})` : ''} — ${row.commits ?? '?'} commit(s) — ${blockers} — log: ${row.log ?? '—'} — digest: ${row.digest}`)
+    lines.push(`${row.ticket}: ${row.outcome}${row.detail ? ` (${row.detail})` : ''} — ${row.commits ?? '?'} commit(s) — ${blockers} — log: ${row.log ?? '—'} — digest: ${row.digest}${row.publication ? ` — publication: ${row.publication}` : ''}`)
   }
   if (!rows.length) lines.push('No task ran.')
   if (stop) lines.push('', `Queue stopped: ${stop}`)
@@ -376,6 +402,7 @@ async function runTask(task, options) {
     blockers: openBlockersOf(task.repo, task.ticket, dataDir),
     log: loop.last?.log ?? null,
     digest: digestOf(ctx.task.dir, startedMs),
+    publication: publicationText(task.repo, task.ticket, dataDir),
     resetsAt: loop.resetsAt ?? null,
     interrupted,
   }
