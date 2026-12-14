@@ -9,6 +9,10 @@
  * there, writes the raw stream-json to a log file in the task folder, writes every `rate_limit_event` and exactly one outcome into the run record
  * `force-runs/<TICKET>.jsonl` of the plugin data directory. On macOS the machine is kept awake with `caffeinate -i -w <pid>`.
  *
+ * After the Force block is closed the run still has the publication (VT-22): a session that ended on a limit or a short failure with the block closed and the `Publication:` field set to
+ * `pr`/`push`, and no publication record for the current HEAD, gets exactly ONE more session (after the reset, or at once after a short failure) whose prompt says that only the publication is left
+ * (D17). If that one ends the same way — stop, `completed`, the publication is not done. A session that ended by itself with the block closed is `completed` with no new session.
+ *
  * Outcomes (the record's `outcome`, the exit code): completed 0 · error 1 · not ready or no binary 2 · limit 3 · stopped 4.  The loop adds: weekly limit 5 · spend limit 6 · gave up 7.
  *   completed  the session ended and the Force block heading is closed
  *   limit      `usage_limit_reached` (an assistant message with `api_error`, or an error `result`): the window and `resetsAt` come with it. The live `claude -p` stream writes the error fields in snake_case (`api_error`, `api_error_params`), transcripts in camelCase (`apiError`, `apiErrorParams`): both are read
@@ -31,7 +35,8 @@ import { basename, delimiter, dirname, join, resolve } from 'node:path'
 import { isMain } from './main-guard.mjs'
 import { lastForceBlock } from './journal-check.mjs'
 import { taskWorktree } from './ci-gates.mjs'
-import { CLOSED_WORD, CONFIRMED_LINE } from './markers.mjs'
+import { CLOSED_WORD, CONFIRMED_LINE, closedPublishingMode } from './markers.mjs'
+import { publicationOf } from './publish.mjs'
 import { alive } from './processes.mjs'
 import { resumePoint, stageList } from './resume-point.mjs'
 import { mainRoot, pluginDataDir, readPipelineState, readTaskFile, realOr } from './hooks/pipeline-state.mjs'
@@ -397,7 +402,10 @@ const RESUME_MAX = 4000
  * `startup`, and session-start prints the resume point only after a compact or a resume, so a session after a limit, a short failure or last night's stop would start
  * a half-done stage again over a dirty tree. No resume point (nothing to say, an unreadable journal) — the base prompt alone.
  */
-function sessionPrompt(ctx, { dataDir = pluginDataDir(), previous = null } = {}) {
+const PUBLICATION_ONLY =
+  'The Force block is closed, only the publication is left: run /stage-force, Output, by skills/stage-force/references/publication.md (the description PR.md, publish.mjs --plan, the commands, publish.mjs --record). Do not touch the stages or the code.'
+
+function sessionPrompt(ctx, { dataDir = pluginDataDir(), previous = null, publicationOnly = false } = {}) {
   let resume = null
   try {
     const state = readPipelineState(ctx.worktree)
@@ -406,8 +414,8 @@ function sessionPrompt(ctx, { dataDir = pluginDataDir(), previous = null } = {})
   } catch {
     // no resume point: the base prompt stands
   }
-  const ended = previous ? `The previous session of this run ended: ${previous.outcome}${previous.text ? ` (${previous.text})` : ''}.` : null
-  return [ctx.prompt, ended, resume].filter(Boolean).join('\n\n')
+  const ended = previous ? `The previous session of this run ended: ${previous.endedOn ? `${previous.endedOn === 'limit' ? 'on a limit' : 'on a short failure'} after the Force block was closed` : previous.outcome}${previous.text ? ` (${previous.text})` : ''}.` : null
+  return [ctx.prompt, ended, publicationOnly ? PUBLICATION_ONLY : null, publicationOnly ? null : resume].filter(Boolean).join('\n\n')
 }
 
 /**
@@ -436,6 +444,15 @@ const closedNow = (task) => {
   const block = lastForceBlock(stagesOf(task))
   return Boolean(block && CLOSED_WORD.test(block.heading))
 }
+/** The closed block publishes (`pr`/`push`): only then a limit or a short failure after the close is `completed`; `off` and a block without the field keep the old outcome. */
+const closedPublishes = (task) => Boolean(closedPublishingMode(lastForceBlock(stagesOf(task))))
+/** The publication of a closed block is still to do: the field says `pr`/`push` and there is no record of `publish.mjs --record` for the HEAD of the worktree. */
+function publicationPending(ctx, dataDir = pluginDataDir()) {
+  if (!closedPublishingMode(lastForceBlock(stagesOf(ctx.task)))) return false
+  const head = gitOk(ctx.worktree, 'rev-parse', 'HEAD')
+  const record = publicationOf(ctx.task.dir, dataDir)
+  return !(record && head && record.head === head)
+}
 /** How many stages of STAGES.md are closed (the one definition of a closed stage: `stageList`). */
 const closedStages = (task) => stageList(stagesOf(task)).filter((stage) => stage.done).length
 
@@ -445,9 +462,9 @@ const closedStages = (task) => stageList(stagesOf(task)).filter((stage) => stage
  * `{ outcome, session, log, code, window?, resetsAt?, kind?, reason?, transient?, interrupted?, text?, windows }` — `windows` is the last `rate_limit_event` read; `kind` is `limitKind` of a `limit`.
  * A file error of the launcher (the log, the record) kills the child and ends as `error` with its text.
  */
-function runSession(ctx, { dataDir = pluginDataDir(), previous = null } = {}) {
+function runSession(ctx, { dataDir = pluginDataDir(), previous = null, publicationOnly = false } = {}) {
   const { ticket, task, worktree, claude, env } = ctx
-  const prompt = sessionPrompt(ctx, { dataDir, previous })
+  const prompt = sessionPrompt(ctx, { dataDir, previous, publicationOnly })
   const session = randomUUID()
   const log = join(task.dir, `force-run-${session}.log`)
   const note = (text) => {
@@ -578,6 +595,13 @@ function runSession(ctx, { dataDir = pluginDataDir(), previous = null } = {}) {
         const resetsAt = limit.resetsAt ?? windows?.[window]?.resetsAt ?? null
         Object.assign(out, { outcome: (outcome = 'limit'), window, resetsAt, reason: limit.reason, kind: limitKind({ window, resetsAt, reason: limit.reason, spend: limit.spend }), text: limit.text })
         if (resetsAt !== null) out.resetsAtIso = new Date(resetsAt * 1000).toISOString()
+      } else if (!interrupted && closedPublishes(task) && (limit || transient) && (spawnError || signal || code !== 0 || result?.is_error)) {
+        // The block is closed and the session died on a limit or a short failure: `completed` (the closed block wins), with how it ended — the loop may give the publication one more session (D17).
+        const rejected = windows && WINDOWS.find((name) => windows[name]?.status === 'rejected')
+        const window = limit?.window ?? rejected ?? null
+        const resetsAt = limit?.resetsAt ?? windows?.[window]?.resetsAt ?? null
+        outcome = 'completed'
+        Object.assign(out, limit ? { outcome, endedOn: 'limit', window, resetsAt, resetsAtIso: resetsAt === null ? undefined : new Date(resetsAt * 1000).toISOString(), reason: limit.reason, kind: limitKind({ window, resetsAt, reason: limit.reason, spend: limit.spend }), text: limit.text } : { outcome, endedOn: 'short', transient: transient.name, text: `${transient.name} (in ${transient.source})` })
       } else if (interrupted) {
         Object.assign(out, { outcome: (outcome = 'stopped'), interrupted: true, text: 'the launcher was interrupted' })
       } else if (transient && !closedNow(task)) {
@@ -659,6 +683,7 @@ export async function runLoop(repo, ticket, options = {}) {
   let shortFails = 0
   let closed = closedStages(ctx.task)
   let previous = null
+  let publicationSession = false // the one extra session for the publication of a closed block (D17) has been started
   const status = (value, text, extra = {}) => {
     try {
       recordRun(ticket, { type: 'status', status: value, text, ...extra }, dataDir)
@@ -672,13 +697,36 @@ export async function runLoop(repo, ticket, options = {}) {
     return { ok: true, status: value, text, exit, sessions, last, ...extra }
   }
   for (;;) {
-    const out = await runSession(ctx, { ...options, dataDir, previous })
+    const out = await runSession(ctx, { ...options, dataDir, previous, publicationOnly: publicationSession })
     previous = out
     sessions += 1
     const nowClosed = closedStages(ctx.task)
     if (nowClosed > closed) fresh = 0
     closed = nowClosed
-    if (out.outcome === 'completed') return stopWith('completed', 'the Force block is closed', EXIT.completed, out)
+    if (publicationSession && !out.interrupted && out.outcome !== 'completed' && closedNow(ctx.task)) {
+      return stopWith('completed', `the Force block is closed; the publication session ended ${out.outcome}${out.text ? ` (${out.text})` : ''}, the publication is not done`, EXIT.completed, out, { publication: 'not_done' })
+    }
+    if (out.outcome === 'completed' && !out.endedOn) return stopWith('completed', 'the Force block is closed', EXIT.completed, out)
+    if (out.outcome === 'completed') {
+      // The session died on a limit or a short failure after the block was closed.
+      const pending = publicationPending(ctx, dataDir)
+      if (publicationSession) return stopWith('completed', `the Force block is closed; the publication session ended on ${out.endedOn === 'limit' ? 'a limit' : 'a short failure'} again, the publication is not done`, EXIT.completed, out, { publication: 'not_done' })
+      if (!pending) return stopWith('completed', 'the Force block is closed', EXIT.completed, out)
+      if (out.endedOn === 'limit' && (out.kind !== 'five_hour' || out.resetsAt === null)) {
+        return stopWith('completed', `the Force block is closed; the publication is not done (${out.kind === 'five_hour' ? 'a limit with no reset time' : `a ${out.kind} limit, no wait`})`, EXIT.completed, out, { publication: 'not_done' })
+      }
+      publicationSession = true
+      if (out.endedOn === 'limit') {
+        const target = now() + Math.max(0, (out.resetsAt * 1000 + marginMin * 60_000 - now()) * scale)
+        const iso = new Date(target).toISOString()
+        status('waiting', `waiting until ${iso}`, { until: iso, window: out.window })
+        say(`${ticket}: the block is closed, the publication is left; waiting until ${iso}`)
+        if (!(await waitUntil(target, ctx.env.PATH, now))) return stopWith('stopped', 'the launcher was interrupted while waiting for the reset', EXIT.stopped, out, { interrupted: true })
+      }
+      say(`${ticket}: one more session for the publication only`)
+      status('continuing', `a session for the publication only (session ${sessions + 1})`)
+      continue
+    }
     if (out.interrupted) return stopWith('stopped', 'the launcher was interrupted (Ctrl-C or SIGTERM)', EXIT.stopped, out, { interrupted: true })
     if (out.outcome === 'stopped') return stopWith('stopped', out.text, EXIT.stopped, out)
     const short = out.outcome === 'error' && out.transient

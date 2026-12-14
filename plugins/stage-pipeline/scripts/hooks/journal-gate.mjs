@@ -250,9 +250,9 @@ const tasks = state.tasks
 if (!tasks.length) process.exit(0)
 
 const { backendGate, baselineInfo, fingerprint, forceCloseViolations, lastForceBlock, newJournalViolations, readTaskFile, reportViolations } = await import('../journal-check.mjs')
-const { gateCloseViolations, taskWorktree } = await import('../ci-gates.mjs')
+const { gateCloseViolations, shellWord, taskWorktree } = await import('../ci-gates.mjs')
 const { finalReviewViolations } = await import('../receipts.mjs')
-const { CLOSED_WORD, forceHeadings, forceKey } = await import('../markers.mjs')
+const { CLOSED_WORD, forceHeadings, forceKey, publicationMode, publishes } = await import('../markers.mjs')
 const { hasBackendRepos, siblingRepos } = await import('../plan-check.mjs')
 const { mapReadme, mapRoots } = await import('../verify-map.mjs')
 const { publishDigest, recordBrowserCleanup, taskRepo } = await import('../run-digest.mjs')
@@ -373,11 +373,28 @@ async function closedDigest(task) {
   } catch {
     // not written — the summary will come once more, which is safe
   }
+  const next = publicationStep(task, block)
   return (
     `stage-pipeline: force run ${task.ticket} is closed. Below is the short summary, picked by the script from the journal and reports; ` +
     `the full one is in ${path ?? 'RUN-DIGEST.md (could not be written)'}. Put the short one into the final message as a whole, without retelling or picking, as plain markdown and never inside a code block (its headings must render); ` +
-    `on "more" or "what about X" open that section from the file instead of repeating everything.\n\n${short}`
+    `on "more" or "what about X" open that section from the file instead of repeating everything.\n\n${short}${next}`
   )
+}
+
+/**
+ * The line after the digest (VT-22): the next step of a force run that publishes. Only a closed block with the `Publication:` field whose mode is not `off`
+ * (the field of the block beats the config, D14) — a block without the field was opened before this version and publishes nothing; `''` then.
+ */
+function publicationStep(task, block) {
+  const word = publicationMode(block.body)
+  if (!publishes(word)) return ''
+  // The ticket stays in the title: the heading's own `<TICKET>: ` prefix is cut and put back, so a heading without one gets it too.
+  const name = (readTaskFile(task.dir, 'STAGES.md') ?? '').match(/^#[ \t]+(?:[\w-]+:[ \t]*)?(.+)$/m)?.[1]?.trim()
+  const title = name ? `${task.ticket}: ${name}` : task.ticket
+  const quoted = shellWord(task.dir)
+  // The script reads the branch of the task's worktree, so the commands run there.
+  const there = `cd ${shellWord(taskWorktree(state.worktree, task))} && `
+  return `\n\nNext step — publication (Publication: ${word}): write the description by skills/task-wrapup/SKILL.md (steps 1, 2, 4), then \`${there}node \${CLAUDE_PLUGIN_ROOT}/scripts/publish.mjs --plan ${quoted} --title "${title.replace(/["\\$`]/g, ' ')}"\`, run each \`$ \` line as its own Bash call, then \`${there}node \${CLAUDE_PLUGIN_ROOT}/scripts/publish.mjs --record ${quoted}\`; its line is the \`Publication:\` line of the summary.`
 }
 
 /**

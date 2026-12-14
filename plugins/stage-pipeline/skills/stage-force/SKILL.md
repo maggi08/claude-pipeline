@@ -1,6 +1,6 @@
 ---
 name: stage-force
-description: Autonomous run of a task through its stages — all questions are asked in ONE batch up front, then implementation (by the stage-implement subagent), checkers, fixes and commits run without stops to the end of all stages, while the main context keeps only summaries. Push and PR creation are forbidden. Use when the user asks to run the task autonomously, "force" / "without stopping" / "commit yourself", or explicitly starts /stage-force. Ends with a run summary; does not write the PR/MR description — that is the manual /task-wrapup. RU triggers — «без остановок», «сам коммить», «force-режим»
+description: Autonomous run of a task through its stages — all questions are asked in ONE batch up front, then implementation (by the stage-implement subagent), checkers, fixes and commits run without stops to the end of all stages, while the main context keeps only summaries. While the Force block is open, push and PR are forbidden; after it closes the run publishes per `force_publish` (push and PR by default, a draft with blockers; GitLab: MR link). Use when the user asks to run the task autonomously, "force" / "without stopping" / "commit yourself", or explicitly starts /stage-force. Ends with a run summary and the publication line. RU triggers — «без остановок», «сам коммить», «force-режим»
 ---
 
 # Stage Force — the whole task, no stops in the middle
@@ -42,13 +42,11 @@ Blockers of the previous run (the `Blockers:` line of a closed "Force run" block
 | Look | the reference is the kit and the neighboring section; a look "as in the prototype" — only by a decision |
 | Terminology | what the entity is called in the UI, whether one thing has two names |
 | Boundaries | what we explicitly do NOT do in this task |
-| Environment and access | what the run will need from outside: the needed file open in Figma desktop, a logged-in browser profile, a record on the test stand, the backend contract, secrets, free ports and other people's dev servers. Check now, not at the stage: what is missing goes into the batch or falls back to assumptions (a checker skip with a reason; a login that stays missing becomes an honest `[live: user-side — <prerequisite>; <route> → <observed>]` at check time, never a pre-tag). The login is checked by the auth probe below |
+| Environment and access | what the run will need from outside: the needed file open in Figma desktop, a logged-in browser profile, a record on the test stand, the backend contract, secrets, free ports and other people's dev servers. Check now, not at the stage: what is missing goes into the batch or falls back to assumptions (a checker skip with a reason; a login that stays missing becomes an honest `[live: user-side — <prerequisite>; <route> → <observed>]` at check time, never a pre-tag). The login is checked by the auth probe below; the publication — by `node ${CLAUDE_PLUGIN_ROOT}/scripts/publish.mjs --check <task_dir>/<TICKET>` (see below) |
 
-**Auth probe (once, only if some `AC-*` of the plan is behind a login).** Checker subagents drive the orchestrator's MCP browser, so one probe here answers for the whole run:
-1. Pick the auth-gated route from the criteria (the first route that needs a session) and the dev URL from the config; run `node ${CLAUDE_PLUGIN_ROOT}/scripts/verify-doctor.mjs` first — a `doctor: wrong app` / `down` goes into the batch (or the assumptions) before anything else.
-2. Open the route in the managed browser, picking the server the way devtools-verify picks it: the `stage-pipeline-chrome` server when it is there (tools `mcp__stage-pipeline-chrome__*` — the persistent-profile opt-in of `/pipeline-doctor`), otherwise the plugin's (`mcp__plugin_stage-pipeline_chrome-devtools__*`, `--isolated`); never a project's own `chrome-devtools` server (`mcp__chrome-devtools__*`). `new_page` → `list_pages` URL: a redirect to the login page means "not logged in". The login is then made in the window the checkers will drive. MCP unavailable — skip the probe with the reason in the assumptions; devtools-verify then probes by itself.
-3. Not logged in → the opening batch carries one item with the route named: "log in in the managed Chrome window at `<route>`, then answer". Recommendation first: "I suggest logging in now, otherwise the criteria `AC-…` go to you as `[live: user-side — …]`". Logged in → no question, one line in the assumptions. An answer "not now" is an assumption: those criteria are deferred in the honest form at check time. Each of these lines is a full assumption — with `Rollback:` and `Basis:`, as the block below requires (journal-gate returns one without them); the three lines to copy are in `references/interview.md`, "5. The auth probe lines".
-4. After `Confirmed:` nothing about the login is asked again: a session that expires mid-run is a deferral in the honest form, not a pause.
+**Publication check (every run).** `node ${CLAUDE_PLUGIN_ROOT}/scripts/publish.mjs --check <task_dir>/<TICKET>`: its line goes to the block field `Publication:` as printed. Exit 1 because of an `ask`/`deny` rule, no `gh`/`glab` or no login is a batch question: the recommendation follows the reason, fallback "no publication in this run" (`off` writes nothing: no wrapup, no PR.md). An answer "no PR" is `off — interview answer`. Details: `references/interview.md`, section 7.
+
+**Auth probe (once, only if some `AC-*` of the plan is behind a login).** Checker subagents drive the orchestrator's MCP browser, so one probe here answers for the whole run: run `verify-doctor.mjs`, open the auth-gated route in the managed browser, and a redirect to login becomes one batch item ("log in in the managed Chrome window at `<route>`, then answer"; recommendation first). Logged in or MCP unavailable — one assumption line with `Rollback:` and `Basis:`. Steps: `references/auth-probe.md`; the three lines to copy are in `references/interview.md`, "5. The auth probe lines".
 
 Rank by "impact × uncertainty" and take the top ones into the batch. `Clear` — do not ask; `Partially`/`Not covered` with low impact — into assumptions, not into a question.
 
@@ -73,12 +71,13 @@ Record the block in STAGES.md:
 
 ```markdown
 ## Force run <date>
-Mode: autonomous until the end of the stages. Push and PR — manually by the user.
+Mode: autonomous until the end of the stages. While the block is open — no push and no PR; after it closes — publication per the `Publication:` field.
 Interview answers: <decision — what it affects>
 Assumptions: <what is accepted — why — Rollback: how to roll back and what it costs — Basis: path:line | quote | guess>
 Unresolved: <taxonomy categories with status Partially/Not covered that did not make it into the batch — and where they went: assumption / DESIGN-QUESTIONS.md / "Awaiting user confirmation">
 Boundaries: <what we explicitly do NOT do in this task>
 Stage dependencies: <stage N waits for stage M — why; or `none`>
+Publication: <the line of `publish.mjs --check`, or `off — <reason>`>
 Taxonomy: <all 12 categories above, each with its status: Screens and states — Clear; Copy and i18n — Partially → assumption A2; …>
 Checked before start: <fact — evidence> (from the probe, `references/interview.md`)
 Not proven: <premises the probe could not observe — and where each went>
@@ -142,7 +141,7 @@ A permission request is the same stop: a call under `ask` (`pkill`, `git push`, 
 
 ## Step 3. Never — without a separate explicit command
 
-- `git push`, `git push --force`, creating and commenting on a PR/MR (`gh pr create`, `gh pr comment`).
+- `git push`, `git push --force`, creating and commenting on a PR/MR (`gh pr create`, `gh pr comment`) while the block is open. After the close the only push is the Output publication, made by `publish.mjs`: its plan has no `--force` and no comments.
 - Any deploy, package publication, change of CI secrets.
 - `git reset --hard`, `git clean`, rebasing other people's branches, rewriting already pushed history.
 - Edits outside the task repository and outside the agreed boundaries.
@@ -155,8 +154,6 @@ All stages `done` or `todo — blocked` → the final checks from STAGES.md (pro
 
 **Many repos + `## Backend` (own or sibling's)**: per-repo final checks (`taskRepos`); "completed" needs `pro-review-branch-<repo>.md` per other repo, else `[final: pro-review-<repo> — not run | stale]`; `references/final-checks-notes.md`.
 
-Force does not write the PR/MR description (`/task-wrapup` is the user's). Skip the `wrapup` line in the "Final checks" of old STAGES.md — do not mark it or run it by the path to the skill.
-
 `task-converge` is mandatory in a force run and is started **before** the summary (after the last fix commit: a report older than that commit does not count). Its findings are catch-up stages, and they go through the same loop; the catch-up in force goes automatically, as a regular stage, and `unrequested` goes as a line into "⚠ Awaiting user confirmation". It will see the `[blocked: B<n>]` criteria as `missing`: do not start a catch-up for them, they are already in the blockers.
 
 **After the final checks: one fix round, one delta review.** Fix the critical and major findings of the final checks in one `stage-implement` fix round. Commit the round, then run a delta review of it: `pro-review` with `--delta checks/<the full whole-branch report>`, `model: <review_model>`, report `checks/pro-review-branch-delta-<k>.md`; a fresh `task-converge`; and a delta of the team review skill when the config names one. Do not rerun the other final checkers: recheck their fixed findings by `file:line` (a runtime one by `/stage-check` Step 3.2). A critical or major of the delta gets one more fix round and a second delta, counted from the same full report; a critical or major of the second delta is a blocker, never a third round. A minor of the final checks or a delta: a one-line fix rides an open round, any other is one line in «Not included in the plan» — no follow-up, no backlog. A round over the bound gets a full whole-branch review, the new anchor. The reasoning and the counts: `references/final-checks-notes.md`.
@@ -164,6 +161,8 @@ Force does not write the PR/MR description (`/task-wrapup` is the user's). Skip 
 ## Output — the run summary
 
 After the final (including the catch-up) rename the block heading to `## Force run <date> — completed <date>`, and with open blockers — to `— completed with blockers <date>`. (references/precedents.md)
+
+**Publication — after the block is closed, before the summary is sent (only when the `Publication:` field says `pr` or `push`; `off` and no field: `references/publication.md`):** wrapup by path, `publish.mjs --plan`, each `$ ` command as its own Bash call, `publish.mjs --record` (`references/publication.md`). The line it prints is the `Publication:` line of the summary; a command denied by permissions or the auto classifier goes into that line, not into a blocker, and is not retried another way.
 
 **The session's browser closes with the run.** The rename to "completed" is also the browser close: journal-gate runs `browser-cleanup.mjs --session` on that call (what it closes, by which call: `references/final-checks-notes.md`). Rename the heading only after the last devtools-verify, final checks and catch-up included: a later MCP call would open a fresh browser. `Session browser: left open — …; close: …`: paste the line as it is and leave the browser open (why: the notes). A short view with no `Session browser:` line at all: the notes. Within the run, force does not close an `--isolated` browser per stage: it holds the login made at the interview (`/stage-check`, Step 4.6).
 
@@ -179,7 +178,9 @@ Stages: 1 ✅ 2 ✅ 3 ⛔ B1 …
 
 Not done: <what was put outside the boundaries>
 
-Next: answers to the blockers → /stage-force will continue from the blocked one. The description — /task-wrapup, if needed. The push is yours.
+Next: answers to the blockers → /stage-force will continue from the blocked one.
+
+Publication: <the line `publish.mjs --record` prints>
 
 **The lines you write yourself** (the heading, `Not done:`, `Next:` and anything that is not the run-digest output): the heading keeps the template form (`stages N of M, commits K`) with the numbers taken from the journal, the rules below act on the words around them, and `Not done:` does not repeat lines of the run-digest short view. They follow `${CLAUDE_PLUGIN_ROOT}/skills/human-text/references/rules.md`: the first line is the status, a blocker or red gate is named with its severity and not softened, numbers and names instead of "several" and "some issues", no closing paragraph that retells the summary. Only the rules apply here, not the `human-text-check` agent. The run-digest short view is pasted as is, the rules do not touch it.
 

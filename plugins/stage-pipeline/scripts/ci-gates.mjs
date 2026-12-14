@@ -136,6 +136,9 @@ export const isGateCommand = (config, command) => {
 /** One shell word: single quotes, a quote inside closed and escaped. */
 export const shellQuote = (text) => `'${text.replaceAll("'", `'\\''`)}'`
 
+/** One shell word for a command shown to a person: safe characters as they are, anything else through `shellQuote`. */
+export const shellWord = (text) => (/^[\w@%+=:,./-]+$/.test(String(text)) ? String(text) : shellQuote(String(text)))
+
 /**
  * The worktree whose gates close a task: the one where the task's branch is checked out. The journal of a task run in a linked worktree lives in the
  * main tree, so its close was judged on the main tree's HEAD: VT-8 bounced 12 closes on "ran on another tree" while its gates were green in its own worktree.

@@ -1,6 +1,6 @@
 # Stage Pipeline · cheatsheet
 
-A staged maker/checker workflow for Claude Code. Plugin `stage-pipeline@magzhan`, v0.32.0 — 24 skills, 17 agents.
+A staged maker/checker workflow for Claude Code. Plugin `stage-pipeline@magzhan`, v0.33.0 — 24 skills, 17 agents.
 
 ---
 
@@ -53,7 +53,9 @@ If you do not need a broad Bash allowlist, `--minimal` allows only skills and MC
 
 ```
 /stage-force       all questions in one batch at the start, then no stops
-                   always forbidden: git push, creating a PR, deploy
+                   no git push and no PR while the Force block is open, deploy is always forbidden;
+                   after the close: a PR into main_branch (a draft with blockers),
+                   `force_publish: push | off` turns part or all of it off
                    asks nothing mid-run: decides the reversible itself, parks an
                    irreversible fork, an exhausted fix-loop and a conflict of sources
                    as a blocker and finishes the rest — all in the summary at the end
@@ -70,9 +72,9 @@ If you do not need a broad Bash allowlist, `--minimal` allows only skills and MC
 /task-converge     the code on HEAD against the intent of the task: what was promised
                    and not done, and what was done but not asked for. Findings → a "Catch-up"
                    block in STAGES.md, run until it converges
-/task-wrapup       → PR.md: what and why, how to verify, blind spots, open questions;
+/task-wrapup       → PR.md: the short form: idea, what changed, how to test;
                    written by the human-text rules, the draft checked by human-text-check
-                   (manual only — never starts on its own, even in force)
+                   (on demand; a force run runs it itself after the close)
 ```
 
 ---
@@ -96,7 +98,7 @@ If you do not need a broad Bash allowlist, `--minimal` allows only skills and MC
 | `/ds-parity` | parity with the design system before a PR |
 | `api-verify`, `contract-compare` | backend checkers: probes of the API by the stage criteria; frontend types, mocks and serializers against the contract |
 | `/task-converge` | the code on HEAD against the intent of the whole task: an uncovered criterion, a silently widened scope |
-| `/task-wrapup` | an MR description from the task journal → `PR.md`, by the human-text rules; manual only |
+| `/task-wrapup` | an MR description from the task journal → `PR.md`, by the human-text rules, the short form (idea, what changed, how to test); a force run writes it itself at the close |
 | `/human-text` | text about a project for people (team, manager, newcomer, client): fact card, draft by the rules, closed-question check; manual only. Also installs alone: `human-text@magzhan` |
 | `/feature-doc` | a doc on a finished feature in `docs/features/` for someone who has not seen it; manual only, outside the pipeline |
 | `/promote` | repeated findings of a repo become the highest working rule (stage, types, lint, `## Repo rules` row, CLAUDE.md line), proven on two pre-fix versions; repeated dismissals become skip patterns; each proposal waits for a yes; manual only |

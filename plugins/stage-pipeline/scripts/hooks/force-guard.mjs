@@ -70,7 +70,7 @@ if (published) {
   deny(
     'force-guard/never-in-force',
     `stage-pipeline: force run ${task.ticket} — \`${published}\` publishes outside the repo (a push, a PR or MR, a GitHub / GitLab write): ` +
-      "force never does that, whatever the permissions allow — push and PR are the user's (/stage-force, Step 3). " +
+      "while the Force block is open force never does that, whatever the permissions allow — publication comes after the block is closed, per the `Publication:` field of the block (/stage-force, Output). " +
       READS_PASS +
       'Do not look for a way around it by doing the same action with another command. If a criterion cannot be closed without it — ' +
       blockerHint,

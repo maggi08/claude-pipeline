@@ -1054,6 +1054,7 @@ export function baselineInfo(dataDir, taskDir) {
     since0182: snapshot.since0182,
     blockerSeen: new Set(snapshot.blockerSeen),
     backendSeen: new Set(snapshot.backendSeen),
+    publicationSeen: publicationCounts(snapshot.publicationSeen),
   })
   if (data?.version === BASELINE_VERSION) {
     if (snapshotCurrent(data)) {
@@ -1084,6 +1085,8 @@ export function baselineInfo(dataDir, taskDir) {
       blockerSeen: Array.isArray(data.blockerSeen) ? data.blockerSeen : presentKeys(text),
       // VT-15 (stage 5): every Force heading there at the first look of the version with the backend rules (`backendGate`).
       backendSeen: Array.isArray(data.backendSeen) ? data.backendSeen : presentKeys(text),
+      // VT-22: every Force heading there at the first look of the version with the `Publication:` field (`force-no-publication` is a warning for them).
+      publicationSeen: Array.isArray(data.publicationSeen) ? data.publicationSeen : presentCounts(text),
       lines: [
         ...new Set([
           ...data.lines,
@@ -1122,6 +1125,7 @@ export function baselineInfo(dataDir, taskDir) {
     since0182: localDate(new Date(now)),
     blockerSeen: presentKeys(text),
     backendSeen: presentKeys(text),
+    publicationSeen: presentCounts(text),
   }
   writeBaseline(dataDir, taskDir, next)
   return info(next)
@@ -1141,6 +1145,13 @@ const forceKeysBefore = (text, day) => [...new Set(forceHeadings(text).map(([hea
  * The first look is taken before the edit that writes a heading (Edit / Write and the named-task Bash PreToolUse), so a heading is in the set only if it was already in the file.
  * The cost: a second data dir that first reads the task later holds the blocks 0.18.2 itself wrote, and reads them by words.
  */
+const presentCounts = (text) => {
+  const counts = new Map()
+  for (const [heading] of forceHeadings(text)) counts.set(forceKey(heading), (counts.get(forceKey(heading)) ?? 0) + 1)
+  return [...counts]
+}
+/** `publicationSeen` as a Map key -> how many blocks shared it at the first look; a plain key (a snapshot written before the counts) counts as one. */
+const publicationCounts = (list) => new Map(list.map((entry) => (Array.isArray(entry) ? [entry[0], Number(entry[1]) || 1] : [entry, 1])))
 const presentKeys = (text) => [...new Set(forceHeadings(text).map(([heading]) => forceKey(heading)))]
 
 /**

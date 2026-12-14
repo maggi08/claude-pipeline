@@ -7,7 +7,7 @@ description: Split a big task (a redesign / a feature with a multi-screen Figma)
 
 Goal: turn a multi-screen Figma file plus a feature map into a staged plan in which every stage goes through one cycle: **/stage-kickoff (opening: plan + business input + sign-off) → implement → checker subagents (figma-compare ∥ pro-review, + devtools-verify) → user-review → /stage-check (closing: fix-loop + journal + commit) → `/clear` by the user** (in `/stage-force` stages run as subagents and context does not pile up). STAGES.md is the task's memory between sessions: every new session starts by reading it.
 
-Once the plan is ready there are two ways through it: the usual one (a stop at every stage) and `/stage-force` (all questions in one batch at the start, then a run to the end without stops, automatic commits, no push and no PR). The choice of mode does not change the plan itself: force reads the same STAGES.md and the same acceptance criteria.
+Once the plan is ready there are two ways through it: the usual one (a stop at every stage) and `/stage-force` (all questions in one batch at the start, then a run to the end without stops, automatic commits; push and PR only after the run closes, per `force_publish`). The choice of mode does not change the plan itself: force reads the same STAGES.md and the same acceptance criteria.
 
 > **Project config.** Take `<task_dir>`, the code layout and the platforms from `<repo>/.claude/pipeline.config.md` (no file — `/pipeline-init`). `<task_dir>` = the `task_path` field (default `<repo>/.claude/tasks/ (in the repo)`).
 

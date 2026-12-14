@@ -56,3 +56,14 @@ Assumptions:
 - The auth probe of Step 0 counts as a pass only through the `stage-pipeline-chrome` persistent profile on the machine that runs the night. A login in an `--isolated` browser dies with the session, and a login on another machine does not carry over. Without a pass in that profile, write the auth-gated criteria as an assumption that defers them as `[live: user-side — …]` (the "login not now" form of "5.").
 - The Figma desktop MCP (the app open with the file) and the dev server must be up on the night machine; if they will not be, write the Figma comparison and the runtime checks as deferred the same way (`[live: user-side — …]`), not as checks the night run will make.
 
+
+## 7. The publication check
+
+Next to the auth probe, once: `node ${CLAUDE_PLUGIN_ROOT}/scripts/publish.mjs --check <task_dir>/<TICKET>` (the mode is `force_publish` of the config: `pr` | `push` | `off`, no line = `pr`). Its line goes to the block field `Publication:` as printed. Exit 0 — nothing to ask. Exit 1 — read the reason:
+
+- `off` by the config, or an integration branch, no `origin`: no question, the line stands.
+- a command of the push/PR falls under an `ask` or `deny` rule or no allow rule covers it (and the permission mode is not `auto`/`bypassPermissions`), no `gh`/`glab`, or the CLI is not logged in: one batch question. The recommendation depends on the reason the line names: permissions — "enable the `pr` permission group" with the exact command `node ${CLAUDE_PLUGIN_ROOT}/scripts/permissions.mjs --groups <current groups>,pr --apply` (an `ask` entry the script names must be removed by hand); no CLI — "install `gh`" (`glab` on GitLab); not logged in — "run `gh auth login`" (`glab auth login`), then rerun `--check`. Fallback: "no publication in this run" — `Publication: off — <the reason>`; the run writes nothing for it (no wrapup, no `PR.md`: `off` skips every output step). On GitLab the `pr` group does not allow `glab`: the run pushes and prints the new-MR link and the path to `PR.md`, and opens the MR only if your own settings allow `glab mr create` / `glab mr update`.
+- the line says `off — …` (any reason: the config, a branch that is not the task's, no `origin`): the field is `off`, the run publishes nothing.
+- an interview answer "no PR": `Publication: off — interview answer`; it wins over the config for this run.
+
+The question is asked here, not at the end of the run: a call under `ask` at the end would wait for a user who is not there (and in `claude -p` there is nobody to answer).

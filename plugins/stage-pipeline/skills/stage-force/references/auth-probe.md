@@ -1,0 +1,9 @@
+# Auth probe steps
+
+Read from `/stage-force`, Step 0.
+
+Checker subagents drive the orchestrator's MCP browser, so one probe here answers for the whole run:
+1. Pick the auth-gated route from the criteria (the first route that needs a session) and the dev URL from the config; run `node ${CLAUDE_PLUGIN_ROOT}/scripts/verify-doctor.mjs` first — a `doctor: wrong app` / `down` goes into the batch (or the assumptions) before anything else.
+2. Open the route in the managed browser, picking the server the way devtools-verify picks it: the `stage-pipeline-chrome` server when it is there (tools `mcp__stage-pipeline-chrome__*` — the persistent-profile opt-in of `/pipeline-doctor`), otherwise the plugin's (`mcp__plugin_stage-pipeline_chrome-devtools__*`, `--isolated`); never a project's own `chrome-devtools` server (`mcp__chrome-devtools__*`). `new_page` → `list_pages` URL: a redirect to the login page means "not logged in". The login is then made in the window the checkers will drive. MCP unavailable — skip the probe with the reason in the assumptions; devtools-verify then probes by itself.
+3. Not logged in → the opening batch carries one item with the route named: "log in in the managed Chrome window at `<route>`, then answer". Recommendation first: "I suggest logging in now, otherwise the criteria `AC-…` go to you as `[live: user-side — …]`". Logged in → no question, one line in the assumptions. An answer "not now" is an assumption: those criteria are deferred in the honest form at check time. Each of these lines is a full assumption — with `Rollback:` and `Basis:`, as the block below requires (journal-gate returns one without them); the three lines to copy are in `references/interview.md`, "5. The auth probe lines".
+4. After `Confirmed:` nothing about the login is asked again: a session that expires mid-run is a deferral in the honest form, not a pause.
