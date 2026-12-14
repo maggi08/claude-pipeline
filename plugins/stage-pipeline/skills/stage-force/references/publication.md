@@ -2,7 +2,7 @@
 
 Read from `/stage-force`, Output. Force never pushes while the block is open (the `force-guard` hook rejects it); after the block is renamed `— completed …` the run publishes per the `Publication:` field of the block (D15). The script `publish.mjs` publishes nothing itself: it prints commands, and the orchestrator runs them as ordinary Bash calls under the user's permissions.
 
-**Mode `off` (the field says `off`, or the block has no `Publication:` field) runs none of steps 1–4**: no `/task-wrapup`, no `PR.md`, no `--plan`, no `--record`. The summary line is `Publication: off — <the reason of the field>`. Run the steps below only for `pr` and `push`.
+**Mode `off` (the field says `off`) runs none of steps 1–4**: no `/task-wrapup`, no `PR.md`, no `--plan`, no `--record`. The summary line is `Publication: off — <the reason of the field>`. A block with no `Publication:` field runs none of them either: it is the last paragraph below. Run the steps below only for `pr` and `push`.
 
 **Where.** `publish.mjs` reads the branch of the TASK's worktree (found by the `Branch:` header of STAGES.md), not of the directory it was started in, and refuses a branch that is not the task's. Start every `node …/publish.mjs` call with `cd <worktree of the task> &&` (the `journal-gate` next-step line gives it ready), and run the `$ ` lines exactly as printed: they start with `cd <worktree> &&` already.
 

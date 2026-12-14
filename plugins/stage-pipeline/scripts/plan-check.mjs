@@ -33,7 +33,7 @@ import { isMain } from './main-guard.mjs'
 import { configValue } from './verify-map.mjs'
 import { baselineName } from './baseline-file.mjs'
 import { decisionViolations } from './decisions.mjs'
-import { likeViolation, releaseGate } from './journal-check.mjs'
+import { baselineInfo, likeViolation, releaseGate } from './journal-check.mjs'
 import {
   ARCHIVED_STUB,
   CLOSED_STAGE,
@@ -160,7 +160,7 @@ export function takePlanSnapshot(dataDir, taskDir, text, gate = null) {
  * and every stage — those there and those added later — is new. No data directory or task directory: everything is new (fail closed, like the other gates).
  */
 export function planContext(text, { dataDir = null, taskDir = null } = {}) {
-  if (!dataDir || !taskDir) return { gate: null, isNewStage: () => true }
+  if (!dataDir || !taskDir) return { gate: null, isNewStage: () => true, publicationSeen: new Set() }
   const gate = releaseGate(dataDir, taskDir)
   const snapshot = takePlanSnapshot(dataDir, taskDir, text, gate)
   const seen = new Set(snapshot.stages.map(String))
@@ -168,7 +168,8 @@ export function planContext(text, { dataDir = null, taskDir = null } = {}) {
   // A Force block counts from the day plan-check first looked at the plan too: a block of a run that was already going is not held to a field that did not exist yet.
   const first = /^\d{4}-\d{2}-\d{2}$/.test(snapshot.created ?? '') ? snapshot.created : null
   if (first && (!gate.since || first > gate.since)) gate.since = first
-  return { gate, isNewStage: (number) => !seen.has(String(number)) }
+  // The Force blocks there at the first look of the `Publication:` field: for them its absence is a warning (the way `backendSeen` gates the backend rules).
+  return { gate, isNewStage: (number) => !seen.has(String(number)), publicationSeen: baselineInfo(dataDir, taskDir).publicationSeen }
 }
 
 // ── references ────────────────────────────────────────────────────────────────
@@ -615,7 +616,7 @@ export function checkPlan(planText, options = {}) {
       note(isNew, { ...at, rule: 'force-no-dependencies', message: 'the Force block has no `Stage dependencies:` line — which stage waits for which, or "none" (stage-force, Step 0).' })
     }
     if (!PUBLICATION_LINE.test(body)) {
-      note(isNew, { ...at, rule: 'force-no-publication', message: 'the Force block has no `Publication:` line — the result of `publish.mjs --check` or `off — <reason>` (stage-force, Step 0).' })
+      note(isNew && !context.publicationSeen?.has(forceKey(heading[0])), { ...at, rule: 'force-no-publication', message: 'the Force block has no `Publication:` line — the result of `publish.mjs --check` or `off — <reason>` (stage-force, Step 0).' })
     }
     const taxonomy = taxonomyText(body)
     if (taxonomy === null) {

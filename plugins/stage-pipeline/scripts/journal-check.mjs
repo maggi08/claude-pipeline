@@ -1054,6 +1054,7 @@ export function baselineInfo(dataDir, taskDir) {
     since0182: snapshot.since0182,
     blockerSeen: new Set(snapshot.blockerSeen),
     backendSeen: new Set(snapshot.backendSeen),
+    publicationSeen: new Set(snapshot.publicationSeen),
   })
   if (data?.version === BASELINE_VERSION) {
     if (snapshotCurrent(data)) {
@@ -1084,6 +1085,8 @@ export function baselineInfo(dataDir, taskDir) {
       blockerSeen: Array.isArray(data.blockerSeen) ? data.blockerSeen : presentKeys(text),
       // VT-15 (stage 5): every Force heading there at the first look of the version with the backend rules (`backendGate`).
       backendSeen: Array.isArray(data.backendSeen) ? data.backendSeen : presentKeys(text),
+      // VT-22: every Force heading there at the first look of the version with the `Publication:` field (`force-no-publication` is a warning for them).
+      publicationSeen: Array.isArray(data.publicationSeen) ? data.publicationSeen : presentKeys(text),
       lines: [
         ...new Set([
           ...data.lines,
@@ -1122,6 +1125,7 @@ export function baselineInfo(dataDir, taskDir) {
     since0182: localDate(new Date(now)),
     blockerSeen: presentKeys(text),
     backendSeen: presentKeys(text),
+    publicationSeen: presentKeys(text),
   }
   writeBaseline(dataDir, taskDir, next)
   return info(next)

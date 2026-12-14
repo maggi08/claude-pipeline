@@ -13716,6 +13716,12 @@ if (unit('vt22s1')) {
   writeFileSync(settings, JSON.stringify({ permissions: { allow: ['Bash(git push *)'] } }))
   const halfAllowed = run('--check')
   check('AC-1.3: an allow rule for the push only — the missing `gh pr create` is named', halfAllowed.status === 1 && halfAllowed.stdout.includes('gh pr create'), halfAllowed.stdout)
+  // an open PR: --check asks for `gh pr ready` only for a draft and `gh pr edit` only for a body that is ours (what --plan prints)
+  writeFileSync(prFile, JSON.stringify({ number: 14, url: 'https://github.com/acme/app/pull/14', isDraft: false, state: 'OPEN', body: 'written by hand' }))
+  writeFileSync(settings, JSON.stringify({ permissions: { allow: ALLOW.permissions.allow, ask: ['Bash(gh pr ready *)'] } }))
+  const openForeign = run('--check')
+  check('AC-1.3: an open non-draft PR with a foreign body and an ask rule on `gh pr ready` — --check passes (neither command is printed by --plan)', openForeign.status === 0 && /^pr — /.test(openForeign.stdout), openForeign.stdout)
+  noPr()
   writeFileSync(settings, JSON.stringify(ALLOW))
 
   // AC-1.4: no publication from an integration branch, a detached HEAD, a repo with no origin; the plan prints no command.
@@ -14062,6 +14068,19 @@ if (unit('vt22s2')) {
   const oldText = planText(block('## Force run 2026-09-02', null), '- 2026-09-01 plan written\n')
   const old = checkPlan(oldText, opts(oldDir))
   check('AC-2.2: a block opened before the release — a warning, not a problem', !rulesOf(old).includes('force-no-publication') && rulesOf(old, 'warnings').includes('force-no-publication'), JSON.stringify(old.warnings))
+  // An earlier snapshot (first seen before the release, block present then, `publicationSeen` not yet recorded) migrates lazily: a 0.32-style block without the field is a warning there.
+  const staleDir = mkdtempSync(join(tmpdir(), 'plan-check-data-'))
+  const staleText = planText(block(`## Force run ${TODAY}`, null))
+  setPlan(staleText)
+  checkPlan(staleText, opts(staleDir))
+  const snapFile = snapshotFile(staleDir, taskDir)
+  const snap = JSON.parse(readFileSync(snapFile, 'utf8'))
+  delete snap.publicationSeen
+  writeFileSync(snapFile, JSON.stringify(snap))
+  const stale = checkPlan(staleText, opts(staleDir))
+  check('AC-2.2: a block there at the first look of the field (earlier snapshot, migrated) without `Publication:` — a warning, not a problem', !rulesOf(stale).includes('force-no-publication') && rulesOf(stale, 'warnings').includes('force-no-publication'), JSON.stringify(stale))
+  const fresh = checkPlan(planText(block(`## Force run ${TODAY}`, null) + block(`## Force run ${TODAY} (second)`, null)), opts(staleDir))
+  check('AC-2.2: a block opened after that first look without `Publication:` — still a problem', fresh.problems.some((f) => f.rule === 'force-no-publication' && /second/.test(f.block ?? '')), JSON.stringify(fresh.problems))
   // agent-guard denies stage-implement for the new block through agent-guard/plan-problems.
   const dataDir = process.env.STAGE_PIPELINE_DATA_DIR
   const spawn = (stage = 1) => runHook('agent-guard.mjs', { cwd: app, tool_name: 'Agent', tool_input: { subagent_type: 'stage-pipeline:stage-implement', prompt: `Ticket P-2, stage ${stage}, mode implement` } })

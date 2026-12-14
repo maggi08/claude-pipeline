@@ -169,7 +169,7 @@ export function taskState(taskDir, state) {
 function situation(state, main, mode, lang) {
   const t = TEXT[lang]
   const cwd = state.worktree
-  const facts = { stop: null, branch: state.branch, main, remote: null, cli: null, cliReady: false, cliProblem: null, glabNotAllowed: false, pr: null }
+  const facts = { stop: null, ticket: state.ticket, branch: state.branch, main, remote: null, cli: null, cliReady: false, cliProblem: null, glabNotAllowed: false, pr: null }
   // The URL as configured first (it names the host); the expanded one (`insteadOf` aliases) when the configured text is not a URL.
   const configured = read('git', ['config', '--get', 'remote.origin.url'], cwd)
   const origin = configured.ok && configured.out ? configured : read('git', ['remote', 'get-url', 'origin'], cwd)
@@ -225,11 +225,14 @@ const cliCommands = (facts) => [
   ...(facts.cliReady
     ? [facts.cli === 'gh' ? `gh pr create --base ${quote(facts.main)} --head ${quote(facts.branch)} --title title --body-file body.md` : `glab mr create --source-branch ${quote(facts.branch)} --target-branch ${quote(facts.main)} --title title --description body`]
     : []),
-  // the open-PR commands the plan can print instead of the creation
+  // the open-PR commands the plan prints instead of the creation: the edit only when the body is ours, the ready only for a draft (as `--plan` does)
   ...(facts.cliReady && facts.pr
-    ? facts.cli === 'gh'
-      ? [`gh pr edit ${facts.pr.number} --body-file body.md`, `gh pr ready ${facts.pr.number}`]
-      : [`glab mr update ${facts.pr.number} --description body`, `glab mr update ${facts.pr.number} --ready`]
+    ? [
+        ...(bodyIsOurs(facts.ticket, facts.pr.body)
+          ? [facts.cli === 'gh' ? `gh pr edit ${facts.pr.number} --body-file body.md` : `glab mr update ${facts.pr.number} --description body`]
+          : []),
+        ...(facts.pr.draft ? [facts.cli === 'gh' ? `gh pr ready ${facts.pr.number}` : `glab mr update ${facts.pr.number} --ready`] : []),
+      ]
     : []),
 ]
 const publicationCommands = (facts, withCli) => [pushCommand(facts), ...(withCli ? cliCommands(facts) : [])]
