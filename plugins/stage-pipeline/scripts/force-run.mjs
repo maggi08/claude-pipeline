@@ -35,7 +35,7 @@ import { basename, delimiter, dirname, join, resolve } from 'node:path'
 import { isMain } from './main-guard.mjs'
 import { lastForceBlock } from './journal-check.mjs'
 import { taskWorktree } from './ci-gates.mjs'
-import { CLOSED_WORD, CONFIRMED_LINE, publicationMode } from './markers.mjs'
+import { CLOSED_WORD, CONFIRMED_LINE, closedPublishingMode } from './markers.mjs'
 import { publicationOf } from './publish.mjs'
 import { alive } from './processes.mjs'
 import { resumePoint, stageList } from './resume-point.mjs'
@@ -445,18 +445,10 @@ const closedNow = (task) => {
   return Boolean(block && CLOSED_WORD.test(block.heading))
 }
 /** The closed block publishes (`pr`/`push`): only then a limit or a short failure after the close is `completed`; `off` and a block without the field keep the old outcome. */
-const closedPublishes = (task) => {
-  const block = lastForceBlock(stagesOf(task))
-  if (!block || !CLOSED_WORD.test(block.heading)) return false
-  const mode = publicationMode(block.body)
-  return mode === 'pr' || mode === 'push'
-}
+const closedPublishes = (task) => Boolean(closedPublishingMode(lastForceBlock(stagesOf(task))))
 /** The publication of a closed block is still to do: the field says `pr`/`push` and there is no record of `publish.mjs --record` for the HEAD of the worktree. */
 function publicationPending(ctx, dataDir = pluginDataDir()) {
-  const block = lastForceBlock(stagesOf(ctx.task))
-  if (!block || !CLOSED_WORD.test(block.heading)) return false
-  const mode = publicationMode(block.body)
-  if (mode !== 'pr' && mode !== 'push') return false
+  if (!closedPublishingMode(lastForceBlock(stagesOf(ctx.task)))) return false
   const head = gitOk(ctx.worktree, 'rev-parse', 'HEAD')
   const record = publicationOf(ctx.task.dir, dataDir)
   return !(record && head && record.head === head)

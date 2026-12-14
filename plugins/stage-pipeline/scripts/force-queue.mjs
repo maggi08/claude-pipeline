@@ -21,10 +21,11 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from '
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isMain } from './main-guard.mjs'
+import { taskWorktree } from './ci-gates.mjs'
 import { withFileLock, writeJsonAtomic } from './file-state.mjs'
 import { EXIT, TICKET, acquirePidLock, findOnPath, gitOk, numberFlag, prepareRun, prepareWorktree, runLoop, taskReadiness, ticketLockFile, waitUntil } from './force-run.mjs'
 import { blockerGate, lastForceBlock, openBlockers } from './journal-check.mjs'
-import { CLOSED_WORD, publicationMode } from './markers.mjs'
+import { blockPublication } from './markers.mjs'
 import { publicationOf } from './publish.mjs'
 import { digestFilePath } from './run-digest.mjs'
 import { pluginDataDir, readDataJsonl, readPipelineState } from './hooks/pipeline-state.mjs'
@@ -210,25 +211,31 @@ function openBlockersOf(repo, ticket, dataDir = pluginDataDir()) {
 /**
  * The publication field of a task with a closed Force block (VT-22): the PR URL (with `(draft)`), `push — <link>` or `not published — <reason>` from the record of `publish.mjs --record`;
  * no record — `not published — no record` and the hint of `publish.mjs --plan`. Null when the task has no closed block (nothing is due yet).
+ * A record counts only for the HEAD of the task's worktree (as `publicationPending` of force-run.mjs): the record of an earlier run of the task is not this run's publication.
  */
 export function publicationText(repo, ticket, dataDir = pluginDataDir()) {
   let task = null
+  let tree = null
   try {
-    task = readPipelineState(resolve(repo))?.tasks.find((item) => item.ticket === ticket) ?? null
+    const state = readPipelineState(resolve(repo))
+    task = state?.tasks.find((item) => item.ticket === ticket) ?? null
+    tree = task ? taskWorktree(state.worktree, { ...task, current: false }) : null
   } catch {
     return null
   }
-  const block = task ? lastForceBlock(task.stages) : null
-  if (!block || !CLOSED_WORD.test(block.heading)) return null
-  const mode = publicationMode(block.body)
-  const record = publicationOf(task.dir, dataDir)
+  const found = task ? blockPublication(lastForceBlock(task.stages)) : null
+  if (!found?.closed) return null
+  const { mode } = found
+  const last = publicationOf(task.dir, dataDir)
+  const head = gitHead(tree)
+  const record = last && head && last.head === head ? last : null
   if (record?.outcome === 'published' && record.url) return `${record.url}${record.draft ? ' (draft)' : ''}`
   if (record?.outcome === 'pushed') return `push — ${record.link ?? 'the branch is on origin'}`
   if (record?.outcome === 'not_published') return `not published — ${record.reason ?? 'no reason recorded'}`
   const hand = `node ${join(SCRIPTS, 'publish.mjs')} --plan ${task.dir} --title "<title>"`
   if (mode === null) return `not published — no record, the Force block has no Publication field (publish by hand: ${hand})`
   if (mode === 'off') return 'not published — force_publish is off'
-  return `not published — no record (to publish: ${hand})`
+  return `not published — no record${last ? ' for the HEAD of this run' : ''} (to publish: ${hand})`
 }
 
 const clip = (text, n = 160) => (text.length > n ? `${text.slice(0, n - 1)}…` : text)

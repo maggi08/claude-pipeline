@@ -246,6 +246,17 @@ export function publicationMode(blockText) {
   const word = value.replace(/[`*]/g, '').trim().match(/^[\w-]+/)?.[0]?.toLowerCase()
   return word === 'pr' || word === 'push' ? word : 'off'
 }
+/** A mode that puts something on the remote (`pr` | `push`); `off` and no field (null) do not. */
+export const publishes = (mode) => mode === 'pr' || mode === 'push'
+/** What a Force block (`{ heading, body }` of `lastForceBlock`) says about publishing: `{ closed, mode }`; `mode` null when it has no `Publication:` field. Null when there is no block. The one place the pair is computed. */
+export function blockPublication(block) {
+  return block ? { closed: CLOSED_WORD.test(block.heading), mode: publicationMode(block.body) } : null
+}
+/** The mode of a CLOSED block that publishes (`pr` | `push`), else null: an open block, `off`, no field, no block. */
+export function closedPublishingMode(block) {
+  const found = blockPublication(block)
+  return found?.closed && publishes(found.mode) ? found.mode : null
+}
 /** The `Taxonomy:` line: the 12 interview categories, each with its status. */
 export const TAXONOMY_LINE = forceField('Taxonomy|Таксономия')
 /**

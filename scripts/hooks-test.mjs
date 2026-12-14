@@ -13664,10 +13664,16 @@ if (unit('vt22s1')) {
   const prFile = join(root, 'pr.json')
   const home = join(root, 'home')
   mkdirSync(join(home, '.claude'), { recursive: true })
+  // The user's settings: the commands of the plan are allowed (--check wants an allow rule or a permissive mode, not only the absence of ask/deny).
+  const settings = join(home, '.claude/settings.json')
+  const ALLOW = { permissions: { allow: ['Bash(git push *)', 'Bash(gh pr *)', 'Bash(glab mr *)'] } }
+  writeFileSync(settings, JSON.stringify(ALLOW))
   let n = 0
   const run = (mode, { path = `${bin}:${nodeDir}:/usr/bin:/bin`, extra = [], auth = 'ok', at = repo, dataDir = join(root, `data-${n++}`) } = {}) => {
     const out = spawnSync(process.execPath, [PUBLISH, mode, taskDir, ...extra], { cwd: at, encoding: 'utf8', env: { PATH: path, HOME: home, STAGE_PIPELINE_DATA_DIR: dataDir, FAKE_LOG: logFile, FAKE_PR: prFile, FAKE_AUTH: auth } })
-    return { ...out, dataDir, commands: out.stdout.split('\n').filter((line) => line.startsWith('$ ')).map((line) => line.slice(2)) }
+    // `raw`: the `$ ` lines as printed (every one starts with `cd <worktree> &&`); `commands`: the same without that prefix
+    const raw = out.stdout.split('\n').filter((line) => line.startsWith('$ ')).map((line) => line.slice(2))
+    return { ...out, dataDir, raw, commands: raw.map((line) => line.replace(/^cd \S+ && /, '')) }
   }
   const noPr = () => rmSync(prFile, { force: true })
   const remoteBranches = () => execFileSync('git', ['ls-remote', '--heads', origin], { encoding: 'utf8' })
@@ -13695,14 +13701,22 @@ if (unit('vt22s1')) {
   setup(BLOCK(''))
 
   // AC-1.3: the exact commands against the ask and deny rules of the settings.
-  const settings = join(home, '.claude/settings.json')
-  writeFileSync(settings, JSON.stringify({ permissions: { ask: ['Bash(git push *)'] } }))
+  writeFileSync(settings, JSON.stringify({ permissions: { allow: ALLOW.permissions.allow, ask: ['Bash(git push *)'] } }))
   const asked = run('--check')
-  check('AC-1.3: the push under an ask rule — the line names the command, the rule and the settings file, exit 1', asked.status === 1 && asked.stdout.includes('git push -u origin feat/x') && asked.stdout.includes('Bash(git push *)') && asked.stdout.includes(settings) && /ask/.test(asked.stdout), asked.stdout)
-  writeFileSync(settings, JSON.stringify({ permissions: { deny: ['Bash(gh pr create *)'] } }))
+  check('AC-1.3: the push under an ask rule — the line names the command, the rule and the settings file, exit 1; a failed line starts with `off — `, never with the mode', asked.status === 1 && asked.stdout.includes('git push -u origin feat/x') && asked.stdout.includes('Bash(git push *)') && asked.stdout.includes(settings) && /ask/.test(asked.stdout) && asked.stdout.startsWith('off — '), asked.stdout)
+  writeFileSync(settings, JSON.stringify({ permissions: { allow: ALLOW.permissions.allow, deny: ['Bash(gh pr create *)'] } }))
   const denied = run('--check')
   check('AC-1.3: the PR creation under a deny rule is named too', denied.status === 1 && denied.stdout.includes('gh pr create') && denied.stdout.includes('deny'), denied.stdout)
-  rmSync(settings)
+  // no ask, no deny, but nothing allows the commands either: in the default mode they would ask — the same refusal; a permissive mode or an allow rule lifts it
+  writeFileSync(settings, JSON.stringify({}))
+  const unallowed = run('--check')
+  check('AC-1.3: no allow rule for the push and the permission mode is the default — the line names the command, starts with `off — `, exit 1', unallowed.status === 1 && unallowed.stdout.startsWith('off — ') && unallowed.stdout.includes('git push -u origin feat/x') && /нет allow-правила/.test(unallowed.stdout), unallowed.stdout)
+  writeFileSync(settings, JSON.stringify({ permissions: { defaultMode: 'auto' } }))
+  check('AC-1.3: defaultMode auto lets the commands through without allow rules', run('--check').status === 0)
+  writeFileSync(settings, JSON.stringify({ permissions: { allow: ['Bash(git push *)'] } }))
+  const halfAllowed = run('--check')
+  check('AC-1.3: an allow rule for the push only — the missing `gh pr create` is named', halfAllowed.status === 1 && halfAllowed.stdout.includes('gh pr create'), halfAllowed.stdout)
+  writeFileSync(settings, JSON.stringify(ALLOW))
 
   // AC-1.4: no publication from an integration branch, a detached HEAD, a repo with no origin; the plan prints no command.
   setup(BLOCK('pr — PR в dev через gh'))
@@ -13721,6 +13735,19 @@ if (unit('vt22s1')) {
   const says = (pair, re) => pair.every((r) => r.status === 1 && re.test(r.stdout)) && pair[1].commands.length === 0
   check('AC-1.4: on main, on the main_branch dev, with a detached HEAD or no origin — --check and --plan say no publication and why; --plan prints no command', says(onMain, /интеграционная/) && says(onDev, /dev — интеграционная/) && says(detached, /detached/) && says(orphan, /нет remote origin/), JSON.stringify([onMain, onDev, detached, orphan].map((p) => p.map((r) => r.stdout))))
 
+  // AC-1.4: the branch is the TASK's, read in the worktree of the task — not in the directory the script is started from.
+  noPr()
+  git(repo, 'checkout', '-q', '-b', 'elsewhere')
+  const wrongTree = both()
+  const taskTree = join(root, 'task-wt')
+  git(repo, 'worktree', 'add', '-q', taskTree, 'feat/x')
+  const fromOther = both()
+  git(repo, 'worktree', 'remove', '--force', taskTree)
+  git(repo, 'checkout', '-q', 'feat/x')
+  git(repo, 'branch', '-q', '-D', 'elsewhere')
+  check('AC-1.4: the working directory is on another branch that is not the task\'s and the task has no worktree — --check and --plan refuse, name the branch, print no command', says(wrongTree, /elsewhere .*не ветка задачи T-9/), JSON.stringify(wrongTree.map((r) => r.stdout)))
+  check('AC-1.4: the working directory is on another branch, the task\'s branch is checked out in a linked worktree — --check is fine, every printed command starts with `cd <that worktree> &&` and pushes the task branch', fromOther[0].status === 0 && fromOther[1].status === 0 && fromOther[1].raw.length === 2 && fromOther[1].raw.every((line) => line.startsWith(`cd ${taskTree} && `)) && fromOther[1].raw[0] === `cd ${taskTree} && git push -u origin feat/x` && fromOther[1].stdout.includes('feat/x -> dev'), JSON.stringify(fromOther.map((r) => r.stdout + r.stderr)))
+
   // AC-1.5: a clean closed block — push and `gh pr create` without --draft; a blocker — with --draft; the body file is PR.md plus the marker, with no blocker in it.
   setup(BLOCK('pr — PR в dev через gh'))
   noPr()
@@ -13728,6 +13755,12 @@ if (unit('vt22s1')) {
   const bodyOf = (r) => readFileSync(join(r.dataDir, 'publish', `${TICKET}-body.md`), 'utf8')
   check('AC-1.5: a clean block, no PR — git push -u origin <branch> and gh pr create --base dev --head <branch> --title … --body-file …, no --draft', clean.status === 0 && clean.commands[0] === 'git push -u origin feat/x' && /^gh pr create --base dev --head feat\/x --title 'Add the thing' --body-file \S+$/.test(clean.commands[1]) && !clean.stdout.includes('--draft'), clean.stdout + clean.stderr)
   check('AC-1.5: the body file is PR.md with the hidden marker of its hash', bodyOf(clean).startsWith('# Title') && pub.bodyIsOurs(TICKET, bodyOf(clean)) && /<!-- stage-pipeline T-9 sha256:[0-9a-f]{64} -->\s*$/.test(bodyOf(clean)))
+  const prMd = join(taskDir, 'PR.md')
+  const prMdText = readFileSync(prMd, 'utf8')
+  rmSync(prMd)
+  const noDescription = run('--plan', { extra: ['--title', 'Add the thing'] })
+  writeFileSync(prMd, prMdText)
+  check('AC-1.5: no PR.md — only the push is printed, a line says why, no gh pr create with an empty body, exit 0', noDescription.status === 0 && noDescription.commands.length === 1 && noDescription.commands[0] === 'git push -u origin feat/x' && /нет \S*PR\.md/.test(noDescription.stdout) && !/gh pr create/.test(noDescription.stdout), noDescription.stdout + noDescription.stderr)
   setup(BLOCK('pr — PR в dev через gh', { blocker: 'B1 — нужен ответ про токен' }))
   const draft = run('--plan', { extra: ['--title', 'Add the thing'] })
   check('AC-1.5: an open blocker — gh pr create with --draft, the body file is the same PR.md and carries no blocker', draft.status === 0 && /--draft$/m.test(draft.commands[1] ?? '') && !/B1|токен/.test(bodyOf(draft)), draft.stdout + draft.stderr)
@@ -13765,10 +13798,21 @@ if (unit('vt22s1')) {
 
   // AC-1.3: the commands of an open PR are checked too; argument parsing.
   pr(ours, true)
-  writeFileSync(settings, JSON.stringify({ permissions: { ask: ['Bash(gh pr ready *)'] } }))
+  writeFileSync(settings, JSON.stringify({ permissions: { allow: ALLOW.permissions.allow, ask: ['Bash(gh pr ready *)'] } }))
   const readyAsked = run('--check')
   check('AC-1.3: an open PR and an ask rule on `gh pr ready *` — --check names the command, exit 1', readyAsked.status === 1 && readyAsked.stdout.includes('gh pr ready 12') && readyAsked.stdout.includes('Bash(gh pr ready *)'), readyAsked.stdout)
-  rmSync(settings)
+  writeFileSync(settings, JSON.stringify(ALLOW))
+
+  // S-1: a PR found by the branch name must be OURS — from this repo and into the main branch of the run; a fork's PR or one into another base is none of ours.
+  const foreignPr = (extra) => writeFileSync(prFile, JSON.stringify({ number: 12, url: 'https://github.com/other/app/pull/12', isDraft: true, state: 'OPEN', body: ours, ...extra }))
+  foreignPr({ isCrossRepository: true })
+  const fork = run('--plan', { extra: ['--title', 'T'] })
+  foreignPr({ isCrossRepository: false, baseRefName: 'release' })
+  const otherBase = run('--plan', { extra: ['--title', 'T'] })
+  foreignPr({ isCrossRepository: false, baseRefName: 'dev' })
+  const sameRepo = run('--plan', { extra: ['--title', 'T'] })
+  check('AC-1.6: a PR of a fork (isCrossRepository) or into another base is not ours — the plan creates a PR and never edits it, --check says no open PR', fork.commands.length === 2 && /^gh pr create /.test(fork.commands[1]) && otherBase.commands.length === 2 && /^gh pr create /.test(otherBase.commands[1]) && /открытого PR нет/.test((foreignPr({ isCrossRepository: true }), run('--check').stdout)), fork.stdout + otherBase.stdout)
+  check('AC-1.6: a PR of this repo into the main branch is ours — the body is replaced, as before', sameRepo.commands.length === 2 && /^gh pr edit 12 /.test(sameRepo.commands[1]), sameRepo.stdout)
   noPr()
   const pathFirst = spawnSync(process.execPath, [PUBLISH, taskDir, '--check'], { cwd: repo, encoding: 'utf8', env: { PATH: `${bin}:${nodeDir}:/usr/bin:/bin`, HOME: home, STAGE_PIPELINE_DATA_DIR: join(root, 'data-pf'), FAKE_LOG: logFile, FAKE_PR: prFile, FAKE_AUTH: 'ok' } })
   check('AC-1.2: the task path may come before --check', pathFirst.status === 0 && /^pr — /.test(pathFirst.stdout), pathFirst.stdout + pathFirst.stderr)
@@ -13787,6 +13831,22 @@ if (unit('vt22s1')) {
   check('AC-1.7: no glab — only the push, the new-MR link (target dev) and the path to PR.md', noGlab.status === 0 && noGlab.commands.length === 1 && noGlab.stdout.includes('https://gitlab.example.com/grp/app/-/merge_requests/new?merge_request[source_branch]=feat/x&merge_request[target_branch]=dev') && noGlab.stdout.includes(join(taskDir, 'PR.md')) && !/glab mr create/.test(noGlab.stdout), noGlab.stdout)
   const checkNoGlab = run('--check', { path: `${bin2}:${nodeDir}:/usr/bin:/bin` })
   check('AC-1.7: --check on GitLab without glab — push and a link, exit 0', checkNoGlab.status === 0 && /push и ссылка на новый MR/.test(checkNoGlab.stdout), checkNoGlab.stdout)
+  // S-1: an MR of a fork with the same source branch name is not ours (source_project_id != target_project_id), nor is one into another target branch.
+  const glabMr = (extra) => writeFileSync(prFile, JSON.stringify([{ iid: 5, web_url: 'https://gitlab.example.com/fork/app/-/merge_requests/5', state: 'opened', description: ours, source_project_id: 1, target_project_id: 1, target_branch: 'dev', ...extra }]))
+  glabMr({ source_project_id: 2 })
+  const forkMr = run('--plan', { extra: ['--title', 'T'] })
+  glabMr({ target_branch: 'release' })
+  const baseMr = run('--plan', { extra: ['--title', 'T'] })
+  glabMr({})
+  const ourMr = run('--plan', { extra: ['--title', 'T'] })
+  noPr()
+  check('AC-1.7: an MR from a fork or into another target branch is not ours — glab mr create, never glab mr update; one of this project into dev is updated', /^glab mr create /.test(forkMr.commands[1] ?? '') && /^glab mr create /.test(baseMr.commands[1] ?? '') && /^glab mr update 5 /.test(ourMr.commands[1] ?? ''), [forkMr, baseMr, ourMr].map((r) => r.stdout).join('|'))
+  // glab is not covered by the user's allow rules (the pr group keeps glab asked): the plan is the push, the link and the path to PR.md, --check says so
+  writeFileSync(settings, JSON.stringify({ permissions: { allow: ['Bash(git push *)', 'Bash(gh pr *)'] } }))
+  const noGlabAllow = run('--plan', { extra: ['--title', 'T'] })
+  const noGlabAllowCheck = run('--check')
+  writeFileSync(settings, JSON.stringify(ALLOW))
+  check('AC-1.7: glab logged in but `glab mr create` is not allowed in the settings — only the push, the new-MR link and the path to PR.md; --check exits 0 and says glab mr create is not allowed', noGlabAllow.status === 0 && noGlabAllow.commands.length === 1 && !/glab mr/.test(noGlabAllow.stdout) && noGlabAllow.stdout.includes('merge_requests/new?') && noGlabAllow.stdout.includes(join(taskDir, 'PR.md')) && noGlabAllowCheck.status === 0 && /glab mr create не разрешён/.test(noGlabAllowCheck.stdout), noGlabAllow.stdout + noGlabAllowCheck.stdout)
   setHost(GH_URL)
 
   // AC-1.8: push mode, off, a block with no field.
@@ -13932,12 +13992,16 @@ else if (scenario === 'publishself') out({ type: 'result', subtype: 'success', i
   const text = (entry, field = 'Publication: PR into main\n') => {
     writeFileSync(stagesFile, journal(field).replace('## Force run 2026-12-14\n', '## Force run 2026-12-14 — completed\n'))
     const dataDir = join(root, `data-q-${n++}`)
-    if (entry) record(dataDir, entry)
+    // a record counts for the HEAD of the task's worktree: the entries carry it unless a test gives another
+    if (entry) record(dataDir, { head: headOf, ...entry })
     return fq.publicationText(repo, 'VT-33', dataDir)
   }
   check('AC-3.3: a published record — the PR URL; a draft one carries "(draft)"', text({ outcome: 'published', url: 'https://github.com/acme/app/pull/7', draft: false }) === 'https://github.com/acme/app/pull/7' && text({ outcome: 'published', url: 'https://github.com/acme/app/pull/7', draft: true }) === 'https://github.com/acme/app/pull/7 (draft)', text({ outcome: 'published', url: 'u', draft: true }))
   check('AC-3.3: a pushed record — "push — <link>", the branch note without a link; a not_published one — "not published — <reason>"', text({ outcome: 'pushed', link: 'https://github.com/acme/app/pull/new/VT-33' }) === 'push — https://github.com/acme/app/pull/new/VT-33' && text({ outcome: 'pushed', link: null }) === 'push — the branch is on origin' && text({ outcome: 'not_published', reason: 'gh is not logged in' }) === 'not published — gh is not logged in', text({ outcome: 'not_published', reason: 'r' }))
   check('AC-3.3: no record — "not published — no record" with the --plan command; no field in the block says so; mode off says force_publish is off', /^not published — no record \(to publish: node \S+publish\.mjs --plan /.test(text(null)) && /no Publication field/.test(text(null, '')) && text(null, 'Publication: off\n') === 'not published — force_publish is off', text(null))
+  // a record of an earlier run (another head) is not the publication of this one, whatever it says
+  const older = text({ outcome: 'published', url: 'https://github.com/acme/app/pull/7', draft: false, head: '0'.repeat(40) })
+  check('AC-3.3: a published record for an older HEAD — "not published — no record for the HEAD of this run", not the PR URL; with no head in the record the same', /^not published — no record for the HEAD of this run \(to publish: /.test(older) && !older.includes('pull/7') && /^not published — no record for the HEAD/.test(text({ outcome: 'published', url: 'https://github.com/acme/app/pull/7', head: undefined })), older)
   writeFileSync(stagesFile, journal('Publication: PR into main\n'))
   check('AC-3.3: a task whose Force block is still open has no publication field (nothing is due)', fq.publicationText(repo, 'VT-33', join(root, 'data-none')) === null)
 }
@@ -14006,7 +14070,7 @@ if (unit('vt22s2')) {
     return runHook('journal-gate.mjs', { cwd: dir, tool_name: 'Edit', tool_input: { file_path: join(tdir, 'STAGES.md') } })
   }
   const step = closedRun('Q-1', 'Publication: pr — PR into main through gh')
-  check('AC-2.4: closing a block with `Publication: pr` — the digest ends with the publish.mjs --plan step', /publish\.mjs --plan .*Q-1 --title "a task"/.test(step.text) && /--record/.test(step.text), JSON.stringify(step))
+  check('AC-2.4: closing a block with `Publication: pr` — the digest ends with the publish.mjs --plan step, the ticket stays in the title, both commands start with `cd <worktree> &&`', /cd \S+app-Q-1 && node \S+publish\.mjs --plan \S*Q-1 --title "Q-1: a task"/.test(step.text) && /cd \S+app-Q-1 && node \S+publish\.mjs --record/.test(step.text), JSON.stringify(step))
   check('AC-2.4: the step line comes after the summary, not before', step.text.indexOf('publish.mjs --plan') > step.text.indexOf('is closed'))
   check('AC-2.4: `Publication: off — …` — no step line', !/publish\.mjs/.test(closedRun('Q-2', 'Publication: off — interview answer').text))
   check('AC-2.4: a block without the field — no step line', !/publish\.mjs/.test(closedRun('Q-3', '').text))
@@ -14034,7 +14098,7 @@ if (unit('vt22s2')) {
   // AC-2.6: the pr group allows the three commands and keeps the ones it had.
   const { loadProfile } = await import(join(PLUGIN, 'permission-profile.mjs'))
   const prAllow = loadProfile(join(PLUGIN, '..')).groups.pr.allow
-  check('AC-2.6: the pr group allows gh pr ready, glab mr create and glab mr update, and still gh pr create / edit', ['Bash(gh pr ready *)', 'Bash(glab mr create *)', 'Bash(glab mr update *)', 'Bash(gh pr create *)', 'Bash(gh pr edit *)'].every((rule) => prAllow.includes(rule)), prAllow.join(' '))
+  check('AC-2.6: the pr group allows gh pr ready and still gh pr create / edit, and allows no glab command at all (glab stays asked as a whole, as at 0.32.0)', ['Bash(gh pr ready *)', 'Bash(gh pr create *)', 'Bash(gh pr edit *)'].every((rule) => prAllow.includes(rule)) && !prAllow.some((rule) => /glab/.test(rule)), prAllow.join(' '))
   const rules = await import(join(PLUGIN, 'hooks/permission-rules.mjs'))
   check('AC-2.6: the three new commands are still publications for forceNever (the open block rejects them)', ['gh pr ready 5', 'glab mr create --title x', 'glab mr update 3 --ready'].every((line) => rules.forceNever(line)))
 
@@ -14045,8 +14109,9 @@ if (unit('vt22s2')) {
     const rule = prWanted.ask.find((entry) => profileLib.bashRulePattern?.(entry)?.test(line) ?? rules.bashRulePattern(entry)?.test(line))
     return rule ? { key: 'ask', rule } : null
   }
-  check('AC-2.6: with the pr group glab mr merge / api -X POST / variable set / mr note stay asked', ['glab mr merge 1', 'glab api -X POST x', 'glab variable set A b', 'glab mr note 1 -m x', 'glab mr close 1', 'glab repo delete x'].every((line) => glabBlock(line)?.key === 'ask'), JSON.stringify(prWanted.ask.filter((rule) => rule.includes('glab'))))
-  check('AC-2.6: with the pr group glab mr create / update are not blocked by ask', ['glab mr create --title x', 'glab mr update 3 --ready'].every((line) => glabBlock(line) === null), prWanted.ask.filter((rule) => rule.includes('glab')).join(' '))
+  check('AC-2.6: with the pr group every glab command stays asked — the writes, their aliases (mr accept, project delete, var get, pipe) and glab mr create / update', ['glab mr merge 1', 'glab api -X POST x', 'glab variable set A b', 'glab mr note 1 -m x', 'glab mr close 1', 'glab repo delete x', 'glab mr accept 1', 'glab mr del 1', 'glab project delete x', 'glab var get SECRET', 'glab pipe run', 'glab snippet create', 'glab mr create --title x', 'glab mr update 3 --ready'].every((line) => glabBlock(line)?.key === 'ask'), JSON.stringify(prWanted.ask.filter((rule) => rule.includes('glab'))))
+  const baseJson = JSON.parse(readFileSync(join(PLUGIN, '..', 'permissions/base.json'), 'utf8'))
+  check('AC-2.6: the pr group narrows no glab ask rule (the profile of origin/main has `Bash(glab *)` in ask whole)', !Object.keys(baseJson.groups.pr.narrowsAsk).some((rule) => /glab/.test(rule)) && baseJson.ask.includes('Bash(glab *)'), Object.keys(baseJson.groups.pr.narrowsAsk).join(' '))
 
   rmSync(root, { recursive: true, force: true })
 }

@@ -250,9 +250,9 @@ const tasks = state.tasks
 if (!tasks.length) process.exit(0)
 
 const { backendGate, baselineInfo, fingerprint, forceCloseViolations, lastForceBlock, newJournalViolations, readTaskFile, reportViolations } = await import('../journal-check.mjs')
-const { gateCloseViolations, taskWorktree } = await import('../ci-gates.mjs')
+const { gateCloseViolations, shellWord, taskWorktree } = await import('../ci-gates.mjs')
 const { finalReviewViolations } = await import('../receipts.mjs')
-const { CLOSED_WORD, forceHeadings, forceKey, publicationMode } = await import('../markers.mjs')
+const { CLOSED_WORD, forceHeadings, forceKey, publicationMode, publishes } = await import('../markers.mjs')
 const { hasBackendRepos, siblingRepos } = await import('../plan-check.mjs')
 const { mapReadme, mapRoots } = await import('../verify-map.mjs')
 const { publishDigest, recordBrowserCleanup, taskRepo } = await import('../run-digest.mjs')
@@ -387,10 +387,14 @@ async function closedDigest(task) {
  */
 function publicationStep(task, block) {
   const word = publicationMode(block.body)
-  if (word !== 'pr' && word !== 'push') return ''
-  const title = (readTaskFile(task.dir, 'STAGES.md') ?? '').match(/^#[ \t]+(?:[\w-]+:[ \t]*)?(.+)$/m)?.[1]?.trim() || task.ticket
-  const quoted = /^[\w@%+=:,./-]+$/.test(task.dir) ? task.dir : `'${task.dir.replace(/'/g, "'\\''")}'`
-  return `\n\nNext step — publication (Publication: ${word}): write the description by skills/task-wrapup/SKILL.md (steps 1, 2, 4), then \`node \${CLAUDE_PLUGIN_ROOT}/scripts/publish.mjs --plan ${quoted} --title "${title.replace(/["\\$`]/g, ' ')}"\`, run each \`$ \` line as its own Bash call, then \`node \${CLAUDE_PLUGIN_ROOT}/scripts/publish.mjs --record ${quoted}\`; its line is the \`Publication:\` line of the summary.`
+  if (!publishes(word)) return ''
+  // The ticket stays in the title: the heading's own `<TICKET>: ` prefix is cut and put back, so a heading without one gets it too.
+  const name = (readTaskFile(task.dir, 'STAGES.md') ?? '').match(/^#[ \t]+(?:[\w-]+:[ \t]*)?(.+)$/m)?.[1]?.trim()
+  const title = name ? `${task.ticket}: ${name}` : task.ticket
+  const quoted = shellWord(task.dir)
+  // The script reads the branch of the task's worktree, so the commands run there.
+  const there = `cd ${shellWord(taskWorktree(state.worktree, task))} && `
+  return `\n\nNext step — publication (Publication: ${word}): write the description by skills/task-wrapup/SKILL.md (steps 1, 2, 4), then \`${there}node \${CLAUDE_PLUGIN_ROOT}/scripts/publish.mjs --plan ${quoted} --title "${title.replace(/["\\$`]/g, ' ')}"\`, run each \`$ \` line as its own Bash call, then \`${there}node \${CLAUDE_PLUGIN_ROOT}/scripts/publish.mjs --record ${quoted}\`; its line is the \`Publication:\` line of the summary.`
 }
 
 /**

@@ -807,7 +807,7 @@
             <tr><td class="name">/dead-code · /i18n-sweep · /deps-audit</td><td>narrow passes: junk from the task, internationalization, dependencies</td><td class="when">manual</td></tr>
             <tr><td class="name">/ds-parity</td><td>design-system duplicates: replace with kit, move INTO kit</td><td class="when">before PR</td></tr>
             <tr><td class="name">/task-converge</td><td>code at HEAD vs the whole task's intent: promised but not done, done but not asked for</td><td class="when">before PR</td></tr>
-            <tr><td class="name">/task-wrapup</td><td>rolls the stage journals into <code>PR.md</code> by the human-text rules and checks the draft: idea, what changed, how to test</td><td class="when">on demand; a force run does it after the close</td></tr>
+            <tr><td class="name">/task-wrapup</td><td>rolls the stage journals into <code>PR.md</code> by the human-text rules and checks the draft: idea, what changed, how to test</td><td class="when">on demand; force: after close</td></tr>
             <tr><td class="name">/human-text</td><td>text about a project for people (team, manager, newcomer): fact card, draft by the rules, closed-question check; also installs alone as <code>human-text@magzhan</code></td><td class="when">manual only</td></tr>
             <tr><td class="name">/feature-doc</td><td>a doc on a finished feature in <code>docs/features/</code> for someone who hasn't seen it; outside the pipeline</td><td class="when">manual only</td></tr>
             <tr><td class="name">/promote</td><td>repeated findings become repo rules (lint, <code>## Repo rules</code>), proven on two pre-fix versions; repeated false positives become skip patterns; every proposal waits for a yes</td><td class="when">manual only</td></tr>
@@ -979,7 +979,7 @@ claude plugin details stage-pipeline
             <li>All questions for all stages — <b>in one batch at the start</b></li>
             <li>Whatever is left is written up as an assumption: "accepted X because Y, reversible via Z"</li>
             <li>Then implementation, checkers, fixes, commits — to the end of the task</li>
-            <li><b>Forbidden while the block is open:</b> <code>git push</code>, creating a PR; after the close the run publishes a PR into <code>main_branch</code> (a draft with blockers), <code>force_publish: push | off</code> turns it down or off; deploy is always forbidden</li>
+            <li><b>Forbidden while the block is open:</b> <span><code>git push</code>, a PR, deploy (deploy always); after the close — a PR into <code>main_branch</code> (draft with blockers; <code>force_publish</code> turns it off)</span></li>
             <li><b>Silent:</b> decides the reversible itself; parks an irreversible fork, an exhausted fix-loop, a red build and a conflict of sources as a blocker and finishes the rest; blockers and accepted decisions go in the summary at the end</li>
           </ul>
           <p style="margin-top:.5em;color:var(--muted)">The first real run: 7 decisions collected in two batches, 6 assumptions with a rollback, 6 commits.</p>
