@@ -13721,6 +13721,10 @@ if (unit('vt22s1')) {
   writeFileSync(settings, JSON.stringify({ permissions: { allow: ALLOW.permissions.allow, ask: ['Bash(gh pr ready *)'] } }))
   const openForeign = run('--check')
   check('AC-1.3: an open non-draft PR with a foreign body and an ask rule on `gh pr ready` — --check passes (neither command is printed by --plan)', openForeign.status === 0 && /^pr — /.test(openForeign.stdout), openForeign.stdout)
+  // a DRAFT PR with a foreign body: --plan prints no ready either, so --check does not ask for it
+  writeFileSync(prFile, JSON.stringify({ number: 14, url: 'https://github.com/acme/app/pull/14', isDraft: true, state: 'OPEN', body: 'written by hand' }))
+  const draftForeign = run('--check')
+  check('AC-1.3: a draft PR with a foreign body and an ask rule on `gh pr ready` — --check passes (--plan prints no ready for a foreign body)', draftForeign.status === 0 && /^pr — /.test(draftForeign.stdout), draftForeign.stdout)
   noPr()
   writeFileSync(settings, JSON.stringify(ALLOW))
 
@@ -14081,6 +14085,23 @@ if (unit('vt22s2')) {
   check('AC-2.2: a block there at the first look of the field (earlier snapshot, migrated) without `Publication:` — a warning, not a problem', !rulesOf(stale).includes('force-no-publication') && rulesOf(stale, 'warnings').includes('force-no-publication'), JSON.stringify(stale))
   const fresh = checkPlan(planText(block(`## Force run ${TODAY}`, null) + block(`## Force run ${TODAY} (second)`, null)), opts(staleDir))
   check('AC-2.2: a block opened after that first look without `Publication:` — still a problem', fresh.problems.some((f) => f.rule === 'force-no-publication' && /second/.test(f.block ?? '')), JSON.stringify(fresh.problems))
+  // E: a closed block of today's date was there at the first look; a second run opened the same day shares its key and is new (fail closed).
+  const sameDir = mkdtempSync(join(tmpdir(), 'plan-check-data-'))
+  const closedToday = (publication) => block(`## Force run ${TODAY} — completed ${TODAY}`, publication)
+  const closedOnly = planText(closedToday(null))
+  setPlan(closedOnly)
+  checkPlan(closedOnly, opts(sameDir))
+  const alone = checkPlan(closedOnly, opts(sameDir))
+  check('AC-2.2: the closed block of today alone, there at the first look — a warning, not a problem', !rulesOf(alone).includes('force-no-publication'), JSON.stringify(alone.problems))
+  const second = checkPlan(planText(block(`## Force run ${TODAY}`, null) + closedToday(null)), opts(sameDir))
+  check('AC-2.2: a second block of the same date (same key) opened after the first look without `Publication:` — a problem', second.problems.some((f) => f.rule === 'force-no-publication'), JSON.stringify(second))
+  // an old snapshot with plain keys (before the counts) still reads, as one block per key
+  const plainFile = snapshotFile(sameDir, taskDir)
+  const plainSnap = JSON.parse(readFileSync(plainFile, 'utf8'))
+  plainSnap.publicationSeen = [`## Force run ${TODAY}`]
+  writeFileSync(plainFile, JSON.stringify(plainSnap))
+  const plain = checkPlan(closedOnly, opts(sameDir))
+  check('AC-2.2: a snapshot with plain keys (no counts) reads as one block each — the old block is a warning', !rulesOf(plain).includes('force-no-publication') && rulesOf(plain, 'warnings').includes('force-no-publication'), JSON.stringify(plain))
   // agent-guard denies stage-implement for the new block through agent-guard/plan-problems.
   const dataDir = process.env.STAGE_PIPELINE_DATA_DIR
   const spawn = (stage = 1) => runHook('agent-guard.mjs', { cwd: app, tool_name: 'Agent', tool_input: { subagent_type: 'stage-pipeline:stage-implement', prompt: `Ticket P-2, stage ${stage}, mode implement` } })

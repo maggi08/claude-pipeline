@@ -144,7 +144,9 @@ export function takePlanSnapshot(dataDir, taskDir, text, gate = null) {
   const forceSeen = [...new Set(headings.map(([line]) => forceKey(line)))]
   const running = headings.some((heading) => !CLOSED_WORD.test(heading[0]) && CONFIRMED_LINE.test(forceBlockBody(text, heading)))
   const old = running || hasEarlierDatedLine(text, localDate())
-  const snapshot = { created: localDate(), since: gate.since, stages: old ? stageBlocksOf(text).map(({ number }) => number) : [], forceSeen }
+  // how many blocks shared a key at the first look: a second run of the same day (the same key) is not the one that was there
+  const forceCounts = [...headings.reduce((counts, [line]) => counts.set(forceKey(line), (counts.get(forceKey(line)) ?? 0) + 1), new Map())]
+  const snapshot = { created: localDate(), since: gate.since, stages: old ? stageBlocksOf(text).map(({ number }) => number) : [], forceSeen, forceCounts }
   try {
     mkdirSync(join(dataDir, 'plan-baseline'), { recursive: true })
     writeFileSync(join(dataDir, planSnapshotName(taskDir)), JSON.stringify(snapshot))
@@ -160,10 +162,13 @@ export function takePlanSnapshot(dataDir, taskDir, text, gate = null) {
  * and every stage — those there and those added later — is new. No data directory or task directory: everything is new (fail closed, like the other gates).
  */
 export function planContext(text, { dataDir = null, taskDir = null } = {}) {
-  if (!dataDir || !taskDir) return { gate: null, isNewStage: () => true, publicationSeen: new Set() }
+  if (!dataDir || !taskDir) return { gate: null, isNewStage: () => true, publicationSeen: new Map() }
   const gate = releaseGate(dataDir, taskDir)
   const snapshot = takePlanSnapshot(dataDir, taskDir, text, gate)
   const seen = new Set(snapshot.stages.map(String))
+  // the `Publication:` rule reads the release gate's own keys (dated before the first look) and the counts of blocks per key at the first looks, not the snapshot keys below
+  gate.releaseSeen = new Set(gate.seen ?? [])
+  gate.snapshotCounts = new Map(Array.isArray(snapshot.forceCounts) ? snapshot.forceCounts : (Array.isArray(snapshot.forceSeen) ? snapshot.forceSeen : []).map((key) => [key, 1]))
   gate.seen = new Set([...(gate.seen ?? []), ...(Array.isArray(snapshot.forceSeen) ? snapshot.forceSeen : [])])
   // A Force block counts from the day plan-check first looked at the plan too: a block of a run that was already going is not held to a field that did not exist yet.
   const first = /^\d{4}-\d{2}-\d{2}$/.test(snapshot.created ?? '') ? snapshot.created : null
@@ -616,7 +621,11 @@ export function checkPlan(planText, options = {}) {
       note(isNew, { ...at, rule: 'force-no-dependencies', message: 'the Force block has no `Stage dependencies:` line — which stage waits for which, or "none" (stage-force, Step 0).' })
     }
     if (!PUBLICATION_LINE.test(body)) {
-      note(isNew && !context.publicationSeen?.has(forceKey(heading[0])), { ...at, rule: 'force-no-publication', message: 'the Force block has no `Publication:` line — the result of `publish.mjs --check` or `off — <reason>` (stage-force, Step 0).' })
+      // old only while the blocks of this key are not more than at the first look (a second run of the same day shares the key and is new)
+      const publicationNew = !CLOSED_WORD.test(heading[0]) && (context.gate ? ruleAppliesToBlock({ ...context.gate, seen: context.gate.releaseSeen ?? context.gate.seen }, heading[0], confirmedDay) : true)
+      const sameKey = headings.filter(([other]) => forceKey(other) === forceKey(heading[0])).length
+      const seenCount = Math.max(context.publicationSeen?.get(forceKey(heading[0])) ?? 0, context.gate?.snapshotCounts?.get(forceKey(heading[0])) ?? 0)
+      note(publicationNew && seenCount < sameKey, { ...at, rule: 'force-no-publication', message: 'the Force block has no `Publication:` line — the result of `publish.mjs --check` or `off — <reason>` (stage-force, Step 0).' })
     }
     const taxonomy = taxonomyText(body)
     if (taxonomy === null) {

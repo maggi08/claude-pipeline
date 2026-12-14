@@ -225,12 +225,10 @@ const cliCommands = (facts) => [
   ...(facts.cliReady
     ? [facts.cli === 'gh' ? `gh pr create --base ${quote(facts.main)} --head ${quote(facts.branch)} --title title --body-file body.md` : `glab mr create --source-branch ${quote(facts.branch)} --target-branch ${quote(facts.main)} --title title --description body`]
     : []),
-  // the open-PR commands the plan prints instead of the creation: the edit only when the body is ours, the ready only for a draft (as `--plan` does)
-  ...(facts.cliReady && facts.pr
+  // the open-PR commands the plan prints instead of the creation: the edit and the ready only when the body is ours, the ready only for a draft (as `--plan` does)
+  ...(facts.cliReady && facts.pr && bodyIsOurs(facts.ticket, facts.pr.body)
     ? [
-        ...(bodyIsOurs(facts.ticket, facts.pr.body)
-          ? [facts.cli === 'gh' ? `gh pr edit ${facts.pr.number} --body-file body.md` : `glab mr update ${facts.pr.number} --description body`]
-          : []),
+        facts.cli === 'gh' ? `gh pr edit ${facts.pr.number} --body-file body.md` : `glab mr update ${facts.pr.number} --description body`,
         ...(facts.pr.draft ? [facts.cli === 'gh' ? `gh pr ready ${facts.pr.number}` : `glab mr update ${facts.pr.number} --ready`] : []),
       ]
     : []),
