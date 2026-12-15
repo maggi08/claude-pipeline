@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CONFIRMED_LINE, MODE_WORD, NO_GATE_COMMAND } from '../markers.mjs'
+import { CONFIRMED_LINE, CRITIC_MODEL_LINE, MODE_WORD, NO_GATE_COMMAND } from '../markers.mjs'
 import { denyTool } from './firing.mjs'
 import { AGENTS_DIR, EFFORT_LEVELS, namesRepo, openForceBlock, pluginDataDir, readHookInput, readPipelineState, reviewEffort, reviewModel, securityModel, splitAgentType, squashAgentName } from './pipeline-state.mjs'
 
@@ -19,7 +19,8 @@ import { AGENTS_DIR, EFFORT_LEVELS, namesRepo, openForceBlock, pluginDataDir, re
  * - those calls (whole-branch, delta, the fresh pass) and the security review on `security_model` also carry `effort: <review_effort>` (VT-21;
  *   xhigh by default, `off` / `inherit` turn it off): an Agent call's effort overrides the session's level, and the
  *   opus subagents of a session on `high` run the reviews on `high`. The rule reads the call's own `tool_input.effort`, not the session's `effort.level`.
- * - the plan critic (`plan-critic`, once per task at the force interview, VT-21) is held to `review_model` and `review_effort` the same way.
+ * - the plan critic (`plan-critic`, once per task at the force interview, VT-21) is held to `review_model` and `review_effort` the same way;
+ *   a `Critic model:` line in the header of the task's STAGES.md names another model for that one task.
  * - a stage-mode pro-review (not whole-branch, not delta) runs on the agent's own model: a call with an explicit
  *   `model` other than it is denied, unless the prompt names a fresh-pass report `checks/pro-review-<stage>-fresh*.md`
  *   (the fresh pass is held to `review_model`). 147 stage-mode reviews on opus on two machines, 2026-10-16…11-26, each with an
@@ -109,13 +110,14 @@ const sameModel = (got, want) => got.includes(want) || want.includes(got)
 
 // VT-21: the effort the call carries against `review_effort`; a text for the refusal, or null when the call passes or the rule is off.
 // A level above the required one passes (`max` at `xhigh`); a word that is not a level counts as missing.
-function effortShortfall() {
-  const need = reviewEffort(state.config)
+function effortShortfall(cap = null) {
+  const required = reviewEffort(state.config)
+  const need = required && cap && EFFORT_LEVELS.indexOf(cap) < EFFORT_LEVELS.indexOf(required) ? cap : required
   if (!need) return null
   const got = String(toolInput.effort ?? '').toLowerCase()
   if (EFFORT_LEVELS.indexOf(got) >= EFFORT_LEVELS.indexOf(need)) return null
   return (
-    `The call must also carry effort: "${need}" (review_effort in pipeline.config.md, \`${need}\` by default; the call has ${got ? `effort "${got}"` : 'no effort'}): ` +
+    `The call must also carry effort: "${need}" (${need === required ? 'review_effort in pipeline.config.md; no key means `xhigh`' : `review_effort, \`${need}\` is enough on this model`}; the call has ${got ? `effort "${got}"` : 'no effort'}): ` +
     'an Agent call\'s effort overrides the session\'s level, and a session on `high` would run the review on `high`. ' +
     `Repeat the same call with effort: "${need}". If this Claude Code has no \`effort\` parameter on the Agent tool, set \`review_effort: off\` in pipeline.config.md.`
   )
@@ -123,9 +125,9 @@ function effortShortfall() {
 
 // The calls held to a model and `review_effort` (VT-21): one refusal tells the model and the effort together, and a call that is right on the model but low on effort is refused on `effortRule`.
 // `got` is the call's model, or the agent's own when the call has none; `want` null (no `security_model`) leaves the call alone.
-function holdToModel(want, got, modelRule, modelText, effortRule, effortText) {
+function holdToModel(want, got, modelRule, modelText, effortRule, effortText, effortCap = null) {
   if (!want) return
-  const lowEffort = effortShortfall()
+  const lowEffort = effortShortfall(effortCap)
   if (!sameModel(got, want)) deny(modelRule, modelText + (lowEffort ? ` ${lowEffort}` : ''))
   if (lowEffort) deny(effortRule, `${effortText} ${lowEffort}`)
 }
@@ -187,15 +189,18 @@ if (agent === 'security-review') {
 // VT-21 stage 3: the plan critic runs once per task, before the interview is confirmed, on review_model with review_effort — held like a whole-branch review.
 // A call without `model` goes to the agent's own (sonnet), so it is denied the same way. Rules of their own: the messages must not read as the `Confirmed:` refusal.
 if (agent === 'plan-critic') {
-  const want = reviewModel(state.config)
+  const named = criticModel(state, toolInput.prompt ?? '')
+  const want = named ?? reviewModel(state.config)
   const got = String(toolInput.model || agentModel('plan-critic')).toLowerCase()
   holdToModel(
     want,
     got,
     'agent-guard/plan-critic-model',
-    `stage-pipeline: the plan critic runs on review_model — \`${want}\` (pipeline.config.md, opus by default), but the call goes to \`${got}\`. ` + `Repeat the same call with model: "${want}" (stage-force, the plan critique).`,
+    `stage-pipeline: the model of the plan critic is \`${want}\` (${named ? 'the `Critic model:` line of the task\'s STAGES.md' : 'review_model in pipeline.config.md, opus by default'}), but the call goes to \`${got}\`. ` + `Repeat the same call with model: "${want}" (stage-force, the plan critique).`,
     'agent-guard/plan-critic-effort',
-    'stage-pipeline: the plan critic runs on review_model with review_effort (stage-force, the plan critique).',
+    'stage-pipeline: the plan critic carries review_effort like the reviews on review_model (stage-force, the plan critique).',
+    // Fable was measured on `high` (VT-21 stage 1); a higher level costs more and was never compared
+    want === 'fable' ? 'high' : null,
   )
 }
 
@@ -237,6 +242,16 @@ function spawnTask(state, prompt) {
   if (current) return current
   const named = state.tasks.filter((candidate) => candidate.forceActive && !candidate.unreadable && namesRepo(prompt, candidate.ticket))
   return named.length === 1 ? named[0] : undefined
+}
+
+/**
+ * The model the header of the critic's task names (`Critic model: fable`), or null. The critic runs at the interview, before the Force block exists, often from the main tree:
+ * so the task is the one whose ticket the prompt names, open run or not, else the current one.
+ */
+function criticModel(state, prompt) {
+  const named = state.tasks.filter((candidate) => !candidate.unreadable && namesRepo(prompt, candidate.ticket))
+  const task = named.length === 1 ? named[0] : state.tasks.find((candidate) => candidate.current)
+  return task?.stages?.split(/^## /m)[0].match(CRITIC_MODEL_LINE)?.[1].toLowerCase() ?? null
 }
 
 /** The worktree that holds the code of a task that is not current here (ci-gates' `taskWorktree`: the `Branch:` header, a worktree STAGES.md names, the ticket in a branch); `worktree` when none or on a failure. */

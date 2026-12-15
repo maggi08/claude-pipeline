@@ -31,6 +31,7 @@ The markers that scripts and hooks read from STAGES.md, `checks/`, the Force run
 | Header, words after a branch name | `from`, `off`, `cut from`, `branched`, `rebased onto`, `base`, `merged` | `от`, `из`, `срезана`, `отведена`, `пересажена`, `база`, `влита` |
 | Header | `Contexts:`, `Updated:` | `Контексты:`, `Обновлено:` |
 | Header, optional line | `Input: stated in chat — user <date>` | `Вход: задана в чате — пользователь <дата>` |
+| Header, optional line (the model of the plan critic for this task, `/stage-plan <TICKET> fable`) | `Critic model: fable` | `Модель критика: fable` |
 | Status heading | `## Status: stage N of M — …` | `## Статус: этап N из M — …` |
 | Status line, force run closed / open | `force run … completed` / `not completed` | `force-прогон … завершён` / `не завершён` |
 | Section | `## Journal` | `## Журнал` |

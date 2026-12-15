@@ -108,13 +108,15 @@
     "agent-guard/plan-critic-model": {
       "incident": [
         "AC-3.3: plan-critic without model — denied (the agent is on sonnet), the model named",
-        "AC-3.3: plan-critic on sonnet with effort xhigh — denied"
+        "AC-3.3: plan-critic on sonnet with effort xhigh — denied",
+        "AC-4.2: `Critic model: fable` in the header — the critic on opus is denied, the line named"
       ],
       "legitimate": [
         "AC-3.3: plan-critic on opus with effort xhigh — passes",
-        "AC-3.3: review_model: sonnet — plan-critic on sonnet with effort xhigh passes"
+        "AC-3.3: review_model: sonnet — plan-critic on sonnet with effort xhigh passes",
+        "AC-4.2: `Critic model: fable` — the critic on fable with effort high passes"
       ],
-      "head": "stage-pipeline: the plan critic runs on review_model — "
+      "head": "stage-pipeline: the model of the plan critic is "
     },
     "agent-guard/plan-critic-effort": {
       "incident": [
@@ -124,7 +126,7 @@
       "legitimate": [
         "AC-3.3: plan-critic on opus with effort max — passes"
       ],
-      "head": "the plan critic runs on review_model with review_effort"
+      "head": "the plan critic carries review_effort"
     },
     "agent-guard/no-confirmed": {
       "incident": [

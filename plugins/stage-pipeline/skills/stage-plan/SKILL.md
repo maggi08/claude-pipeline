@@ -17,6 +17,7 @@ Decide the task language first (Step 4, `${CLAUDE_PLUGIN_ROOT}/references/langua
 
 - Figma URL of the task's file/page.
 - Ticket and description.
+- Optional word `fable` (`/stage-plan <TICKET> fable`) — a big or risky task: write `Critic model: fable` into the STAGES.md header (Step 4), and the plan critic of `/stage-force` runs on Fable for this task. Only on the user's word; without it write no line (the critic runs on `review_model`).
 - `<task_dir>/<TICKET>/FEATURE-MAP.md` — if missing, run /feature-checker first.
 - `<task_dir>/<TICKET>/PRODUCT-HANDOFF.md` — when present: what the product side hands over (spec: `${CLAUDE_PLUGIN_ROOT}/references/product-handoff.md`). Optional; without it everything below works as before.
 
@@ -103,6 +104,7 @@ Save to `<task_dir>/<TICKET>/STAGES.md`. The language of the task is chosen by t
 Figma: <url>  Branch: `<branch>`  Contexts: desktop | adaptive | webview
 Language: <en | ru>
 Input: <stated in chat — user <date>>   (optional: only when the first step asked the question)
+Critic model: fable   (optional: only when the user said `fable`)
 Updated: <date>
 
 ## Status: stage N of M — <short phrase on what is happening>
