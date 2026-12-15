@@ -19,6 +19,7 @@ import { AGENTS_DIR, EFFORT_LEVELS, namesRepo, openForceBlock, pluginDataDir, re
  * - those calls (whole-branch, delta, the fresh pass) and the security review on `security_model` also carry `effort: <review_effort>` (VT-21;
  *   xhigh by default, `off` / `inherit` turn it off): an Agent call's effort overrides the session's level, and since 2026-12-14 the
  *   opus subagents of a session on `high` ran the reviews on `high`. The rule reads the call's own `tool_input.effort`, not the session's `effort.level`.
+ * - the plan critic (`plan-critic`, once per task at the force interview, VT-21) is held to `review_model` and `review_effort` the same way.
  * - a stage-mode pro-review (not whole-branch, not delta) runs on the agent's own model: a call with an explicit
  *   `model` other than it is denied, unless the prompt names a fresh-pass report `checks/pro-review-<stage>-fresh*.md`
  *   (the fresh pass is held to `review_model`). 147 stage-mode reviews on opus on two machines, 2026-10-16…11-26, each with an
@@ -68,7 +69,7 @@ const type = String(toolInput.subagent_type ?? '')
 // The host normalizes `subagent_type` after PreToolUse (NFKC, lowercase, strip white space, dashes and `_`), so `security_review`, `Security-Review` or an en-dash spelling reach the real agent:
 // every comparison below is made on the same form, and the canonical name is mapped back where a file is read.
 const squash = squashAgentName
-const CANONICAL = Object.fromEntries(['pro-review', 'stage-implement', 'security-review'].map((name) => [squash(name), name]))
+const CANONICAL = Object.fromEntries(['pro-review', 'stage-implement', 'security-review', 'plan-critic'].map((name) => [squash(name), name]))
 // NFKC before the split (VT-16 delta M-6): a fullwidth colon (`stage-pipeline：security_review`, U+FF1A) is a plain colon to the host, and the plugin prefix stayed on the name
 const rawAgent = splitAgentType(type).name
 const agent = CANONICAL[squash(rawAgent)] ?? rawAgent
@@ -171,6 +172,23 @@ if (agent === 'security-review') {
     )
   }
   if (lowEffort) deny('agent-guard/review-effort', `stage-pipeline: the security review on security_model carries review_effort too. ${lowEffort}`)
+}
+
+// VT-21 stage 3: the plan critic runs once per task, before the interview is confirmed, on review_model with review_effort — held like a whole-branch review.
+// A call without `model` goes to the agent's own (sonnet), so it is denied the same way.
+if (agent === 'plan-critic') {
+  const want = reviewModel(state.config)
+  const got = String(toolInput.model || agentModel('plan-critic')).toLowerCase()
+  const lowEffort = effortShortfall()
+  if (!sameModel(got, want)) {
+    deny(
+      'agent-guard/review-model',
+      `stage-pipeline: the plan critic runs on review_model — \`${want}\` (pipeline.config.md, opus by default), but the call goes to \`${got}\`. ` +
+        `Repeat the same call with model: "${want}" (stage-force, Step 0).` +
+        (lowEffort ? ` ${lowEffort}` : ''),
+    )
+  }
+  if (lowEffort) deny('agent-guard/review-effort', `stage-pipeline: the plan critic runs on review_model with review_effort (stage-force, Step 0). ${lowEffort}`)
 }
 
 // One block for the maker spawn (K11a.8 m-3): the task and the stage are looked up once and passed down; the order is the code's — deny first, record only an allowed spawn.

@@ -912,10 +912,9 @@
       "text": "do not ask what is resolved by reading. skin and structural forks are closed by a fact from the source (figma-",
       "baseline": true
     },
-    "stage-force#4d1313070e": {
+    "stage-force#bde26b4184": {
       "to": "prose",
-      "text": "dependent questions do not go in one batch. before sending, sort the selected ones by dependencies: for a ques",
-      "baseline": true
+      "text": "dependent questions do not go in one batch: fold one into its parent with a condition, or write a conditional "
     },
     "stage-force#dbe18bdda7": {
       "to": "prose",

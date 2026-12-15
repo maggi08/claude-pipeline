@@ -425,6 +425,15 @@ export function reviewEffort(config) {
   return EFFORT_LEVELS.includes(level) ? level : 'xhigh'
 }
 
+/**
+ * `plan_critic` from the config (VT-21 stage 3): whether the force interview runs the plan critic and requires the `Plan critique:` field. No key: on.
+ * Only the word `off` turns it off; any other value (a typo, `of`, `no`) leaves it on — a typo must not switch the check off silently.
+ */
+export function planCriticOn(config) {
+  const raw = config.match(/^[ \t]*-[ \t]*plan_critic:[ \t]*[`*]*([^\s#`*]+)/m)?.[1]
+  return !(raw && /^off$/i.test(raw))
+}
+
 /** `security_model` from the config: the model the security-review agent is held to. No key: `null`, the agent's own model (no default). */
 export function securityModel(config) {
   // the value is read up to white space or `#`; the "no value" words (markers.mjs NO_VALUE, `off`) read as no key

@@ -10,6 +10,7 @@
   "figma-spec": "claude-sonnet-5-5",
   "human-text-check": "claude-sonnet-5-5",
   "i18n-sweep": "claude-sonnet-5-5",
+  "plan-critic": "claude-sonnet-5-5",
   "pro-review": "claude-sonnet-5-5",
   "proto-compare": "claude-sonnet-5-5",
   "proto-spec": "claude-sonnet-5-5",

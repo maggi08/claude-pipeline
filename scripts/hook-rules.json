@@ -7,12 +7,14 @@
         "delta pro-review (--delta) without model — denied, as a whole-branch one",
         "delta mode pro-review: `Mode: delta` — denied",
         "delta mode pro-review: Russian mode-delta form — denied",
-        "S-1: whole-branch `stage-pipeline:Pro-Review` without model — denied as review-model"
+        "S-1: whole-branch `stage-pipeline:Pro-Review` without model — denied as review-model",
+        "AC-3.3: plan-critic without model — denied (the agent is on sonnet), the model named"
       ],
       "legitimate": [
         "whole-branch pro-review on opus — passes",
         "delta pro-review on opus — passes",
-        "stage pro-review that only mentions the delta of the stage — no model required"
+        "stage pro-review that only mentions the delta of the stage — no model required",
+        "AC-3.3: plan-critic on opus with effort xhigh — passes"
       ],
       "head": "whole-branch pro-review runs on review_model"
     },
@@ -23,7 +25,8 @@
         "AC-2.2: delta pro-review on opus without effort — denied as review-effort",
         "AC-2.2: fresh pass on opus without effort — denied as review-effort",
         "AC-2.3: security_model: opus — security-review on opus without effort — denied as review-effort",
-        "AC-2.4: review_effort with a typo reads as the default xhigh, not as off — a call without effort is denied"
+        "AC-2.4: review_effort with a typo reads as the default xhigh, not as off — a call without effort is denied",
+        "AC-3.3: plan-critic on opus without effort — denied as review-effort"
       ],
       "legitimate": [
         "AC-2.1: whole-branch pro-review on opus with effort xhigh — passes",
@@ -32,7 +35,8 @@
         "AC-2.2: fresh pass on opus with effort xhigh — passes",
         "AC-2.2: stage-mode pro-review without model and without effort — passes",
         "AC-2.3: no security_model — security-review without effort passes",
-        "AC-2.4: review_effort: high — whole-branch on opus with effort high passes"
+        "AC-2.4: review_effort: high — whole-branch on opus with effort high passes",
+        "AC-3.3: plan-critic on opus with effort max — passes"
       ],
       "head": "must also carry effort"
     },
@@ -320,10 +324,12 @@
     },
     "agent-guard/plan-problems": {
       "incident": [
-        "agent-guard: stage-implement for a stage with plan-check problems — denied, both named"
+        "agent-guard: stage-implement for a stage with plan-check problems — denied, both named",
+        "AC-3.2: agent-guard denies stage-implement for a new block without `Plan critique:`, the rule named"
       ],
       "legitimate": [
-        "plan-check O-1 legitimate: a running confirmed block already in STAGES.md before the first hook call"
+        "plan-check O-1 legitimate: a running confirmed block already in STAGES.md before the first hook call",
+        "AC-3.2: with the field the spawn is allowed"
       ],
       "head": "plan-check finds"
     },
