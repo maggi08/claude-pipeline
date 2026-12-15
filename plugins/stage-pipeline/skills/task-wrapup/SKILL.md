@@ -76,7 +76,7 @@ Before the text is checked and handed out (in force — taken from the final che
 - Uncommitted in the tree: `git status --short`. Non-empty — say so explicitly, it is a risk of loss on a rebase.
 - Is the "⚠ Awaiting user confirmation" block empty? Non-empty — put its items into the chat list next to the text (manual run), not into the body.
 - Do the `AC-*` criteria of all stages have an outcome? The remaining `⏳`/`[live: user-side — <prerequisite>; <route> → <observed>]` — into "How to test" as steps (the reviewer checks them by hand), and in the chat list as unverified. Open `[verify: staging]` criteria are among them.
-- Has the final whole-branch pro-review passed? Not passed — suggest running it before opening the PR with the `pro-review` agent in whole-branch mode on `review_model` (`/stage-check`, Step 3.3), not with the skill in the main context: it catches a class of defects invisible to the per-stage checkers (the radius of a shared component, duplicates between stages, a broken HEAD under a clean tree).
+- Has the final whole-branch pro-review passed? Not passed — suggest running it before opening the PR with the `pro-review` agent in whole-branch mode on `review_model` with `effort: <review_effort>` (`/stage-check`, Step 3.3), not with the skill in the main context: it catches a class of defects invisible to the per-stage checkers (the radius of a shared component, duplicates between stages, a broken HEAD under a clean tree).
 - Has `/task-converge` passed and returned "converged"? It returned findings — the PR description is premature: catch-up first. This is the only check that answers "is the task really finished", not "is what was done done right".
 
 ## Step 4. Check the draft in a clean context

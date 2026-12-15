@@ -342,6 +342,7 @@ export function configText(d, language) {
     '',
     '## Models',
     '- review_model: opus',
+    '- review_effort: xhigh',
     '',
     backendSection(d),
     '',

@@ -807,14 +807,16 @@ check('report via Bash: a new report with a bare PASS — returned to the agent'
 const bashOk = bashGate(app, 'python3 write_report.py pro-review-4', () => write(app, { '.claude/tasks/T-7/checks/pro-review-4.md': '# pro-review\nFindings: critical 0 · major 0 · minor 0\n## AC\n2.1 PASS (`a.ts:3`, a=1) · 2.2 PASS (`a.ts:9`, b=2)\n' }))
 check('report via Bash: a new report with measured PASS — passes', bashOk.decision === 'allow', bashOk.text)
 
-const agentHook = (subagent_type, prompt, model) =>
-  runHook('agent-guard.mjs', { cwd: app, tool_name: 'Agent', tool_input: { subagent_type, prompt, ...(model ? { model } : {}) } }).decision
+// VT-21: a call that carries a model also carries `effort` (xhigh unless the fixture says otherwise; `null` leaves it out) — the review calls of the skills do the same
+const agentCall = (subagent_type, prompt, model, effort = model ? 'xhigh' : null) =>
+  runHook('agent-guard.mjs', { cwd: app, tool_name: 'Agent', tool_input: { subagent_type, prompt, ...(model ? { model } : {}), ...(effort ? { effort } : {}) } })
+const agentHook = (subagent_type, prompt, model, effort) => agentCall(subagent_type, prompt, model, effort).decision
 check('whole-branch pro-review without model — denied (the agent is on sonnet)', agentHook('stage-pipeline:pro-review', 'Тикет T-7, режим whole-branch. База origin/main.') === 'deny')
 check('S-1: whole-branch `stage-pipeline:Pro-Review` without model — denied as review-model', agentHook('stage-pipeline:Pro-Review', 'Ticket T-7, whole-branch mode.') === 'deny')
 check('whole-branch pro-review on opus — passes', agentHook('stage-pipeline:pro-review', 'Тикет T-7, whole-branch mode.', 'opus') === 'allow')
 check('stage pro-review — no model required', agentHook('stage-pipeline:pro-review', 'Тикет T-7, режим stage, этап 2. Перепроверка после whole-branch Request changes.') === 'allow')
 write(app, { '.claude/pipeline.config.local.md': '- review_model: sonnet\n' })
-check('review_model: sonnet in the config — whole-branch without model passes', agentHook('stage-pipeline:pro-review', 'Режим: whole-branch.') === 'allow')
+check('review_model: sonnet in the config — whole-branch without model passes (with effort xhigh)', agentHook('stage-pipeline:pro-review', 'Режим: whole-branch.', undefined, 'xhigh') === 'allow')
 rmSync(join(app, '.claude/pipeline.config.local.md'))
 check('no security_model — security-review without model passes', agentHook('stage-pipeline:security-review', 'Ticket T-7, base origin/main.') === 'allow')
 check('no security_model — security-review on opus passes', agentHook('stage-pipeline:security-review', 'Ticket T-7, base origin/main.', 'opus') === 'allow')
@@ -931,6 +933,47 @@ check('EN stage-implement: bold "**Confirmed**:" bullet — passes', agentHook('
 withForce('## Force run 2026-10-05 — completed 2026-10-05', 'Mode: autonomous.')
 check('EN stage-implement: closed block is not an open run — passes', agentHook('stage-pipeline:stage-implement', 'Ticket T-7, stage 2') === 'allow')
 check('EN whole-branch pro-review: "Mode: whole-branch" without model — denied', agentHook('stage-pipeline:pro-review', 'Ticket T-7, Mode: whole-branch.') === 'deny')
+// VT-21: review_effort — the calls held to review_model / security_model carry effort at or above the required level (xhigh by default)
+const effortWhole = 'Ticket T-7, whole-branch mode.'
+const effortDelta = 'Ticket T-7, pro-review --delta checks/pro-review-branch.md.'
+const effortFresh = 'Ticket T-7, stage mode, stage 3. Report checks/pro-review-3-fresh.md.'
+const effortText = (result) => JSON.stringify(result)
+// the rule ID goes to the firing log, not to the output: a refusal on the effort rule alone is a deny that names review_effort and asks for no other model
+const effortOnly = (result) => result.decision === 'deny' && /review_effort/.test(result.text) && !/Repeat the same call with model/.test(result.text)
+const noEffort = agentCall('stage-pipeline:pro-review', effortWhole, 'opus', null)
+check('AC-2.1: whole-branch pro-review on opus without effort — denied as review-effort, names review_effort and the repeat', effortOnly(noEffort) && /review_effort/.test(noEffort.text) && /effort: \\?"xhigh/.test(effortText(noEffort)), effortText(noEffort).slice(0, 300))
+check('AC-2.1: the refusal names the way out for a Claude Code without the effort parameter', /review_effort: off/.test(noEffort.text), noEffort.text)
+check('AC-2.1: whole-branch pro-review on opus with effort high — denied as review-effort', effortOnly(agentCall('stage-pipeline:pro-review', effortWhole, 'opus', 'high')))
+check('AC-2.1: whole-branch pro-review on opus with effort xhigh — passes', agentHook('stage-pipeline:pro-review', effortWhole, 'opus', 'xhigh') === 'allow')
+check('AC-2.1: whole-branch pro-review on opus with effort max — passes (above the required level)', agentHook('stage-pipeline:pro-review', effortWhole, 'opus', 'max') === 'allow')
+check('AC-2.1: an effort that is not a level counts as missing — denied', agentHook('stage-pipeline:pro-review', effortWhole, 'opus', 'ultra') === 'deny')
+const noBoth = agentCall('stage-pipeline:pro-review', effortWhole, 'sonnet', null)
+check('a call wrong on the model and missing the effort — one refusal tells both, on the model rule', noBoth.decision === 'deny' && /whole-branch pro-review runs on review_model/.test(noBoth.text) && /model: \\?"opus/.test(effortText(noBoth)) && /effort: \\?"xhigh/.test(effortText(noBoth)), effortText(noBoth).slice(0, 400))
+check('AC-2.2: delta pro-review on opus without effort — denied as review-effort', effortOnly(agentCall('stage-pipeline:pro-review', effortDelta, 'opus', null)))
+check('AC-2.2: delta pro-review on opus with effort high — denied', agentHook('stage-pipeline:pro-review', effortDelta, 'opus', 'high') === 'deny')
+check('AC-2.2: delta pro-review on opus with effort xhigh — passes', agentHook('stage-pipeline:pro-review', effortDelta, 'opus', 'xhigh') === 'allow')
+check('AC-2.2: fresh pass on opus without effort — denied as review-effort', effortOnly(agentCall('stage-pipeline:pro-review', effortFresh, 'opus', null)))
+check('AC-2.2: fresh pass on opus with effort high — denied', agentHook('stage-pipeline:pro-review', effortFresh, 'opus', 'high') === 'deny')
+check('AC-2.2: fresh pass on opus with effort xhigh — passes', agentHook('stage-pipeline:pro-review', effortFresh, 'opus', 'xhigh') === 'allow')
+check('AC-2.2: stage-mode pro-review without model and without effort — passes', agentHook('stage-pipeline:pro-review', 'Ticket T-7, stage mode, stage 2.') === 'allow')
+check('AC-2.3: no security_model — security-review without effort passes', agentHook('stage-pipeline:security-review', 'Ticket T-7.', 'opus', null) === 'allow')
+write(app, { '.claude/pipeline.config.local.md': '- security_model: opus\n' })
+check('AC-2.3: security_model: opus — security-review on opus without effort — denied as review-effort', effortOnly(agentCall('stage-pipeline:security-review', 'Ticket T-7.', 'opus', null)))
+check('AC-2.3: security_model: opus — security-review on opus with effort xhigh — passes', agentHook('stage-pipeline:security-review', 'Ticket T-7.', 'opus', 'xhigh') === 'allow')
+const secBoth = agentCall('stage-pipeline:security-review', 'Ticket T-7.', undefined, null)
+check('AC-2.3: security_model: opus — a call missing both model and effort gets one refusal naming both', secBoth.decision === 'deny' && /model: \\?"opus/.test(effortText(secBoth)) && /effort: \\?"xhigh/.test(effortText(secBoth)), effortText(secBoth).slice(0, 300))
+write(app, { '.claude/pipeline.config.local.md': '- review_effort: high\n' })
+check('AC-2.4: review_effort: high — whole-branch on opus with effort high passes', agentHook('stage-pipeline:pro-review', effortWhole, 'opus', 'high') === 'allow')
+check('AC-2.4: review_effort: high — effort medium denied', agentHook('stage-pipeline:pro-review', effortWhole, 'opus', 'medium') === 'deny')
+for (const off of ['inherit', 'off', '—', 'none']) {
+  write(app, { '.claude/pipeline.config.local.md': `- review_effort: ${off}\n` })
+  check(`AC-2.4: review_effort: ${off} — the rule is off, a call without effort passes`, agentHook('stage-pipeline:pro-review', effortWhole, 'opus', null) === 'allow')
+}
+write(app, { '.claude/pipeline.config.local.md': '- review_effort: hihg   # a typo\n' })
+check('AC-2.4: review_effort with a typo reads as the default xhigh, not as off — a call without effort is denied', agentHook('stage-pipeline:pro-review', effortWhole, 'opus', null) === 'deny')
+write(app, { '.claude/pipeline.config.local.md': '- review_model: sonnet\n' })
+check('review_model: sonnet — whole-branch on sonnet without effort is denied as review-effort (the rule follows the call the hook holds)', effortOnly(agentCall('stage-pipeline:pro-review', effortWhole, 'sonnet', null)))
+rmSync(join(app, '.claude/pipeline.config.local.md'))
 
 withForce('## Force-прогон 2026-10-05', 'Режим: автономный.\nПодтверждено: 2026-10-05 — «да»')
 write(app, { 'src/a.ts': 'export const a = 2\n', 'msg.txt': 'T-7: правка\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n' })

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CONFIRMED_LINE, MODE_WORD, NO_GATE_COMMAND } from '../markers.mjs'
 import { denyTool } from './firing.mjs'
-import { AGENTS_DIR, namesRepo, openForceBlock, pluginDataDir, readHookInput, readPipelineState, reviewModel, securityModel, splitAgentType, squashAgentName } from './pipeline-state.mjs'
+import { AGENTS_DIR, EFFORT_LEVELS, namesRepo, openForceBlock, pluginDataDir, readHookInput, readPipelineState, reviewEffort, reviewModel, securityModel, splitAgentType, squashAgentName } from './pipeline-state.mjs'
 
 /**
  * Rules for launching subagents that the orchestrator keeps only in memory — and loses
@@ -16,6 +16,9 @@ import { AGENTS_DIR, namesRepo, openForceBlock, pluginDataDir, readHookInput, re
  *   as a parameter on the call, and of 13 live whole-branch reviews 5 went to sonnet from the
  *   agent's frontmatter: the first review of a run ran on opus, the second one, on a neighbouring
  *   branch or after a catch-up, did not.
+ * - those calls (whole-branch, delta, the fresh pass) and the security review on `security_model` also carry `effort: <review_effort>` (VT-21;
+ *   xhigh by default, `off` / `inherit` turn it off): an Agent call's effort overrides the session's level, and since 2026-12-14 the
+ *   opus subagents of a session on `high` ran the reviews on `high`. The rule reads the call's own `tool_input.effort`, not the session's `effort.level`.
  * - a stage-mode pro-review (not whole-branch, not delta) runs on the agent's own model: a call with an explicit
  *   `model` other than it is denied, unless the prompt names a fresh-pass report `checks/pro-review-<stage>-fresh*.md`
  *   (the fresh pass is held to `review_model`). 147 stage-mode reviews on opus on two machines, 2026-10-16…11-26, each with an
@@ -97,17 +100,34 @@ if (generic) {
 // An alias and a full id name one model: `opus` and `claude-opus-5-5` match by substring in both directions.
 const sameModel = (got, want) => got.includes(want) || want.includes(got)
 
+// VT-21: the effort the call carries against `review_effort`; a text for the refusal, or null when the call passes or the rule is off.
+// A level above the required one passes (`max` at `xhigh`); a word that is not a level counts as missing.
+function effortShortfall() {
+  const need = reviewEffort(state.config)
+  if (!need) return null
+  const got = String(toolInput.effort ?? '').toLowerCase()
+  if (EFFORT_LEVELS.indexOf(got) >= EFFORT_LEVELS.indexOf(need)) return null
+  return (
+    `The call must also carry effort: "${need}" (review_effort in pipeline.config.md, \`${need}\` by default; the call has ${got ? `effort "${got}"` : 'no effort'}): ` +
+    'an Agent call\'s effort overrides the session\'s level, and a session on `high` would run the review on `high`. ' +
+    `Repeat the same call with effort: "${need}". If this Claude Code has no \`effort\` parameter on the Agent tool, set \`review_effort: off\` in pipeline.config.md.`
+  )
+}
+
 if (agent === 'pro-review' && (WHOLE_BRANCH.test(toolInput.prompt ?? '') || DELTA_MODE.test(toolInput.prompt ?? ''))) {
   const want = reviewModel(state.config)
   const got = String(toolInput.model || agentModel('pro-review')).toLowerCase()
+  const lowEffort = effortShortfall()
   if (!sameModel(got, want)) {
     const delta = WHOLE_BRANCH.test(toolInput.prompt ?? '') ? '' : ' (a delta review in `--delta` mode is held to it as well)'
     deny(
       'agent-guard/review-model',
       `stage-pipeline: whole-branch pro-review runs on review_model${delta} — \`${want}\` (pipeline.config.md, opus by default), but the call goes to \`${got}\`. ` +
-        `Repeat the same call with model: "${want}" (stage-check, Step 3.3).`,
+        `Repeat the same call with model: "${want}" (stage-check, Step 3.3).` +
+        (lowEffort ? ` ${lowEffort}` : ''),
     )
   }
+  if (lowEffort) deny('agent-guard/review-effort', `stage-pipeline: whole-branch and delta pro-review run on review_model with review_effort (stage-check, Step 3.3). ${lowEffort}`)
 }
 
 // A fresh-pass report: `checks/pro-review-3-fresh.md`, `-5a-fresh.md`, `-3.1-fresh.md` (a stage id is `[\w.]+`), `-fresh-2.md`, also by an absolute path (`/Users/me/repo/.claude/tasks/T-7/checks/...`, `~/.claude/x-tasks/KC-1/checks/...`); the directory before `checks/` is not this rule's business. A fix-round report (`-fix<n>`) is an ordinary stage review.
@@ -119,13 +139,16 @@ if (agent === 'pro-review' && !WHOLE_BRANCH.test(toolInput.prompt ?? '') && !DEL
   // `inherit` = the agent file has no readable `model:` — there is no own model to hold the call to, so the rule stays silent
   const fresh = FRESH_REPORT.test(toolInput.prompt ?? '')
   const want = reviewModel(state.config)
+  const lowEffort = fresh ? effortShortfall() : null
   if (fresh && !sameModel(got, want)) {
     deny(
       'agent-guard/stage-review-model',
       `stage-pipeline: a stage-mode pro-review runs on the agent's own model; its fresh pass (its \`checks/pro-review-<stage>-fresh.md\` report is named) is held to review_model — \`${want}\` (pipeline.config.md, opus by default), but the call goes to \`${got}\`. ` +
-        `Repeat the same call with model: "${want}" (stage-check, Step 3).`,
+        `Repeat the same call with model: "${want}" (stage-check, Step 3).` +
+        (lowEffort ? ` ${lowEffort}` : ''),
     )
   }
+  if (lowEffort) deny('agent-guard/review-effort', `stage-pipeline: the fresh pass of a stage-mode pro-review runs on review_model with review_effort (stage-check, Step 3). ${lowEffort}`)
   if (own !== 'inherit' && !sameModel(got, own) && !fresh) {
     deny(
       'agent-guard/stage-review-model',
@@ -138,13 +161,16 @@ if (agent === 'pro-review' && !WHOLE_BRANCH.test(toolInput.prompt ?? '') && !DEL
 if (agent === 'security-review') {
   const want = securityModel(state.config)
   const got = String(toolInput.model || agentModel('security-review')).toLowerCase()
+  const lowEffort = want ? effortShortfall() : null
   if (want && !sameModel(got, want)) {
     deny(
       'agent-guard/security-model',
       `stage-pipeline: the security review runs on security_model — \`${want}\` (pipeline.config.md), but the call goes to \`${got}\`. ` +
-        `Repeat the same call with model: "${want}".`,
+        `Repeat the same call with model: "${want}".` +
+        (lowEffort ? ` ${lowEffort}` : ''),
     )
   }
+  if (lowEffort) deny('agent-guard/review-effort', `stage-pipeline: the security review on security_model carries review_effort too. ${lowEffort}`)
 }
 
 // One block for the maker spawn (K11a.8 m-3): the task and the stage are looked up once and passed down; the order is the code's — deny first, record only an allowed spawn.

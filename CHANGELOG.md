@@ -5,6 +5,19 @@ Each entry records what changes for the person who runs the pipeline, not a list
 
 Update: `claude plugin update stage-pipeline` + restart Claude Code.
 
+## 0.34.0 — 2026-12-15
+
+### Reviews on `review_model` keep their effort: a new key `review_effort`, `xhigh` by default
+
+What changes against 0.33.0: a new hook rule `agent-guard/review-effort` and a new config key `review_effort`. A repo with no key gets `xhigh`, the level the opus reviews ran on until 2026-12-14.
+
+- **Why.** Since 2026-12-14 opus in the user's settings is on `high`, and an opus subagent follows the session's level: the whole-branch and delta `pro-review`, the fresh pass and the security review ran on `high` with nothing in the call to say otherwise. The `effort` of an Agent call overrides the session's level (probe of 2026-12-14), so the call carries it.
+- **The rule.** A call that the hook already holds to `review_model` (whole-branch and delta `pro-review`, the fresh pass that names its `-fresh` report) or to `security_model` (only when the key is set) must carry `effort` at or above `review_effort` (low < medium < high < xhigh < max; a higher level passes). No `effort` or a lower one: the call is denied, the message names `review_effort` and how to repeat it. A call wrong on the model as well gets one refusal that tells both. The rule reads the call's own `effort`, not the session's level: a session on `xhigh` still has to pass it. It follows the call the hook holds, so it applies when `review_model` is another model too.
+- **The key.** `review_effort: <low | medium | high | xhigh | max>`; `inherit`, `off` and the no-value words (`none`, `-`, `—`) turn the rule off; an unknown word (a typo) reads as `xhigh`, it does not turn the rule off. For a Claude Code whose Agent tool has no `effort` parameter the way out is `review_effort: off` (the refusal says so).
+- **Texts.** `/stage-check` Step 3, `/stage-force` Step 4, `/stage-plan` template, `/task-wrapup`, `/pipeline-init`, `references/checker-report.md`, the README and ROLLOUT name `effort: <review_effort>` next to the model; the config template of `backend-detect.mjs` lists the key. The effort is set in the call, not in the agent's frontmatter: a frontmatter `effort` would raise the stage review on sonnet too.
+- **Where.** `reviewEffort` in `scripts/hooks/pipeline-state.mjs`, the rule in `scripts/hooks/agent-guard.mjs`, fixtures in `scripts/hooks-test.mjs`, `scripts/hook-rules.json`.
+- eval: skipped — no agent or skill named like an agent changed; the variant of `stage-force-final-checks` follows the new text, the case's own expectations are not touched (its `provenFailing` hash would need a paid re-record), the live check is AC-2.7 (the first whole-branch review after the merge carries `output_config.effort: xhigh` in the transcript).
+
 ## 0.33.0 — 2026-12-14
 
 ### The default changes: a force run now pushes the branch and opens a PR when its Force block closes

@@ -1,6 +1,6 @@
 # Stage Pipeline · cheatsheet
 
-A staged maker/checker workflow for Claude Code. Plugin `stage-pipeline@magzhan`, v0.33.0 — 24 skills, 17 agents.
+A staged maker/checker workflow for Claude Code. Plugin `stage-pipeline@magzhan`, v0.34.0 — 24 skills, 17 agents.
 
 ---
 
@@ -61,7 +61,7 @@ If you do not need a broad Bash allowlist, `--minimal` allows only skills and MC
                    as a blocker and finishes the rest — all in the summary at the end
 ```
 
-**Hooks** look only at the task of the current branch: in normal mode the agent's `git add`/`commit` are rejected — you commit from its text; an auto-commit happens only in `/stage-force`, through `floor-guard`. A whole-branch review runs only on `review_model`, and a force run's fix round after it is re-reviewed by a delta review (the change since the full review, up to 400 lines) instead of a second full one, the maker in force starts only after the line `Confirmed:`, and a criterion in the journal is closed by the checker named in its tag.
+**Hooks** look only at the task of the current branch: in normal mode the agent's `git add`/`commit` are rejected — you commit from its text; an auto-commit happens only in `/stage-force`, through `floor-guard`. A whole-branch review runs only on `review_model` with `effort: <review_effort>` (`xhigh` by default), and a force run's fix round after it is re-reviewed by a delta review (the change since the full review, up to 400 lines) instead of a second full one, the maker in force starts only after the line `Confirmed:`, and a criterion in the journal is closed by the checker named in its tag.
 
 **Before an MR**
 

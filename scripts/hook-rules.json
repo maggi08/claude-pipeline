@@ -16,6 +16,26 @@
       ],
       "head": "whole-branch pro-review runs on review_model"
     },
+    "agent-guard/review-effort": {
+      "incident": [
+        "AC-2.1: whole-branch pro-review on opus without effort — denied as review-effort, names review_effort and the repeat",
+        "AC-2.1: whole-branch pro-review on opus with effort high — denied as review-effort",
+        "AC-2.2: delta pro-review on opus without effort — denied as review-effort",
+        "AC-2.2: fresh pass on opus without effort — denied as review-effort",
+        "AC-2.3: security_model: opus — security-review on opus without effort — denied as review-effort",
+        "AC-2.4: review_effort with a typo reads as the default xhigh, not as off — a call without effort is denied"
+      ],
+      "legitimate": [
+        "AC-2.1: whole-branch pro-review on opus with effort xhigh — passes",
+        "AC-2.1: whole-branch pro-review on opus with effort max — passes (above the required level)",
+        "AC-2.2: delta pro-review on opus with effort xhigh — passes",
+        "AC-2.2: fresh pass on opus with effort xhigh — passes",
+        "AC-2.2: stage-mode pro-review without model and without effort — passes",
+        "AC-2.3: no security_model — security-review without effort passes",
+        "AC-2.4: review_effort: high — whole-branch on opus with effort high passes"
+      ],
+      "head": "must also carry effort"
+    },
     "agent-guard/stage-review-model": {
       "incident": [
         "stage pro-review with model \"opus\" — denied as stage-review-model",

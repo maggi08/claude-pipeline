@@ -410,6 +410,21 @@ export function reviewModel(config) {
   return raw ? raw.toLowerCase() : 'opus'
 }
 
+/** The order of the Agent `effort` levels (VT-21): a call may carry a level at or above the required one. */
+export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
+
+/**
+ * `review_effort` from the config (VT-21): the effort the calls held to `review_model` / `security_model` must carry. No key: `xhigh` (the level the opus reviews ran on before 2026-12-14).
+ * `inherit`, `off` and the "no value" words: `null`, the rule is off. Any other word (a typo, `hihg`) reads as the default `xhigh` — a typo must not turn the rule off silently.
+ */
+export function reviewEffort(config) {
+  const raw = config.match(/^[ \t]*-[ \t]*review_effort:[ \t]*[`*]*([^\s#`*]+)/m)?.[1]
+  if (!raw) return 'xhigh'
+  if (NO_VALUE.test(raw) || /^(?:off|inherit)$/i.test(raw)) return null
+  const level = raw.match(/^[\w-]+/)?.[0].toLowerCase()
+  return EFFORT_LEVELS.includes(level) ? level : 'xhigh'
+}
+
 /** `security_model` from the config: the model the security-review agent is held to. No key: `null`, the agent's own model (no default). */
 export function securityModel(config) {
   // the value is read up to white space or `#`; the "no value" words (markers.mjs NO_VALUE, `off`) read as no key

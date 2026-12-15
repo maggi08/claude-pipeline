@@ -91,6 +91,7 @@ Create `<repo>/.claude/pipeline.config.md` from the template below. Fill in what
 
 ## Models
 - review_model: opus   # whole-branch pro-review and the fresh checker run in the fix-loop — the strongest model; in force it is also not the maker's (`stage-implement` = sonnet); sonnet | opus | haiku
+- review_effort: xhigh   # the `effort:` of the calls on review_model and security_model (agent-guard denies a call below it; the call's effort overrides the session's level, which is `high` for opus since 2026-12-14); low | medium | high | xhigh | max; `off` — for a Claude Code with no `effort` parameter on the Agent tool
 - security_model: <opus | —>   # optional: pins the security-review agent to this model (agent-guard denies a call whose model, the call's `model:` else the agent's own, is not this one); for a repo whose security review must stay on a stronger model, e.g. hook or permission code. No line: the agent's own model
 - force_publish: pr   # what a force run does after its Force block is closed: `pr` (default, also with no line) — write PR.md, push the branch and open a PR/MR into main_branch (draft with blockers); `push` — push and print a link, no PR; `off` — nothing leaves the machine. Outside force `/task-wrapup` publishes nothing. The interview checks that `git push` and `gh pr create` are allowed and writes the result into the `Publication:` field of the Force block
 
