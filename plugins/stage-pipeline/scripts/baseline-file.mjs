@@ -31,4 +31,5 @@ export const snapshotCurrent = (data) =>
   typeof data.since0182 === 'string' &&
   Array.isArray(data.blockerSeen) &&
   Array.isArray(data.backendSeen) &&
-  Array.isArray(data.publicationSeen)
+  Array.isArray(data.publicationSeen) &&
+  Array.isArray(data.critiqueSeen)

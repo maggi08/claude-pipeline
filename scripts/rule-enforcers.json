@@ -807,12 +807,12 @@
       "to": "hook:journal-gate/report",
       "text": "the recheck is an artifact. the short devtools-verify run writes its own report checks/devtools-verify-<stage>"
     },
-    "stage-check#9d9840c1ac": {
+    "stage-check#777767a8f8": {
       "to": "prose",
-      "text": "the prompt gets the task's language: line, only the unconverged ac-, the paths of their files and what must ho",
+      "text": "the prompt gets the task's language: line, only the unconverged ac-, their file paths and what must hold; the ",
       "baseline": true
     },
-    "stage-check#885dc0d365": {
+    "stage-check#027d497a7d": {
       "to": "hook:journal-gate/report",
       "text": "a critical that was dismissed as false always goes to this fresh pass, and its ledger line cites the fresh rep"
     },
@@ -912,10 +912,9 @@
       "text": "do not ask what is resolved by reading. skin and structural forks are closed by a fact from the source (figma-",
       "baseline": true
     },
-    "stage-force#4d1313070e": {
+    "stage-force#bde26b4184": {
       "to": "prose",
-      "text": "dependent questions do not go in one batch. before sending, sort the selected ones by dependencies: for a ques",
-      "baseline": true
+      "text": "dependent questions do not go in one batch: fold one into its parent with a condition, or write a conditional "
     },
     "stage-force#dbe18bdda7": {
       "to": "prose",
@@ -950,7 +949,7 @@
       "text": "the fix-loop is exhausted (2 iterations + a fresh checker run) and a critical remains; typecheck or the build ",
       "baseline": true
     },
-    "stage-force#d954293e37": {
+    "stage-force#842f1d809f": {
       "to": "hook:agent-guard/review-model",
       "text": "all stages done or todo — blocked → the final checks from stages.md (pro-review whole-branch — spawn the pro-r"
     },
@@ -965,8 +964,7 @@
     },
     "stage-force#c155b22e3f": {
       "to": "prose",
-      "text": "do not rerun the other final checkers: recheck their fixed findings by file:line (a runtime one by /stage-chec",
-      "baseline": true
+      "text": "do not rerun the other final checkers: recheck their fixed findings by file:line (a runtime one by /stage-chec"
     },
     "stage-force#8c599661db": {
       "to": "prose",

@@ -115,6 +115,9 @@ export const LANGUAGE_LINE = /(?:^[ \t>*-]*|(?<![ \t])[ \t]{2,}\**|[·|][ \t]*\*
 export const RU_HEADINGS = /^(?:##\s+Журнал|###?\s+Этап\s+[\w.]+)/m
 export const EN_HEADINGS = /^(?:##\s+Journal|###?\s+Stage\s+[\w.]+)/m
 
+/** `Critic model: fable` in the header (VT-21 stage 4, `/stage-plan <TICKET> fable`) — group 1 is the model the plan critic of this task runs on. */
+export const CRITIC_MODEL_LINE = /(?:^[ \t>*-]*|(?<![ \t])[ \t]{2,}\**|[·|][ \t]*\**)(?:Critic model|Модель критика)\**[ \t]*:\**[ \t]*[`*]*(fable|opus|sonnet|haiku)(?![\w-])/im
+
 /** Branch label words in the header (the source of the taskBranches regexp). */
 export const BRANCH_LABEL = 'Ветк[аи](?:\\s+задачи)?|Branch(?:es)?'
 /** Words after which a branch value goes on with "where it was cut from / where it was merged". */
@@ -232,13 +235,31 @@ export const NOT_CLOSED = /не\s+завершён|not\s+completed/i
 export const CONFIRMED_LINE = /^[ \t]*(?:[-*][ \t]*)?\**(?:Подтвержд[её]н[оа]?|Confirmed)\**\s*:/im
 /** The field names of a Force block, for cutting a multi-line field (`Taxonomy:`) at the next field. */
 const FORCE_FIELD_NAMES =
-  'Mode|Режим|Interview answers|Ответы интервью|Assumptions|Допущения|Unresolved|Незакрытое|Boundaries|Границы|Confirmed|Подтверждено|Подтверждён|Blockers|Блокеры|Stage dependencies|Зависимости этапов|Taxonomy|Таксономия|Checked before start|Проверено до старта|Not proven|Не доказано|Blocker forecast|Прогноз блокеров|Publication|Публикация'
+  'Mode|Режим|Interview answers|Ответы интервью|Assumptions|Допущения|Unresolved|Незакрытое|Boundaries|Границы|Confirmed|Подтверждено|Подтверждён|Blockers|Блокеры|Stage dependencies|Зависимости этапов|Taxonomy|Таксономия|Checked before start|Проверено до старта|Not proven|Не доказано|Blocker forecast|Прогноз блокеров|Publication|Публикация|Plan critique|Критика плана'
 export const FORCE_FIELD_LINE = new RegExp(`^[ \\t]*(?:[-*][ \\t]*)?\\**(?:${FORCE_FIELD_NAMES})\\**\\s*:`, 'i')
 const forceField = (names) => new RegExp(`^[ \\t]*(?:[-*][ \\t]*)?\\**(?:${names})\\**\\s*:`, 'im')
 /** The `Stage dependencies:` line of a Force block (VT-5 stage 10): which stage waits for which, written by the orchestrator at the interview. */
 export const STAGE_DEPENDENCIES_LINE = forceField('Stage dependencies|Зависимости этапов')
 /** The `Publication:` line (VT-22): the mode of this run's publication and the result of `publish.mjs --check`, written at the interview. */
 export const PUBLICATION_LINE = forceField('Publication|Публикация')
+/** The report file the `Plan critique:` field names, relative to the task's folder. */
+export const PLAN_CRITIC_REPORT = 'checks/plan-critic.md'
+/**
+ * What the `Plan critique:` field of a Force block body says: `{ kind: 'absent' }`, `{ kind: 'report', model }` (names `checks/plan-critic.md`), `{ kind: 'not-run', reason }`
+ * (`not run — <reason>` or its Russian form; `reason` is '' when there is none, or only a "no value" word) or `{ kind: 'other' }` (anything else).
+ */
+export function planCritique(blockText) {
+  const value = String(blockText).match(/^[ \t]*(?:[-*][ \t]*)?\**(?:Plan critique|Критика плана)\**[ \t]*:\**[ \t]*(.*)$/im)?.[1]
+  if (value === undefined) return { kind: 'absent' }
+  const text = value.replace(/[`*]/g, '').trim()
+  if (text.includes(PLAN_CRITIC_REPORT)) return { kind: 'report', model: text.split(PLAN_CRITIC_REPORT)[1].replace(/^[\s—–:-]+/, '').trim() }
+  const notRun = text.match(/^(?:not[ \t]+run|не[ \t]+запускал(?:ся|ась|ось))[ \t]*(?:[—–:-]+[ \t]*)?(.*)$/i)
+  if (notRun) {
+    const reason = notRun[1].trim()
+    return { kind: 'not-run', reason: NO_VALUE.test(reason) ? '' : reason }
+  }
+  return { kind: 'other' }
+}
 /** The mode written in the `Publication:` field of a Force block body: `'pr'` | `'push'` | `'off'`, or null when the block has no such field. */
 export function publicationMode(blockText) {
   const value = String(blockText).match(/^[ \t]*(?:[-*][ \t]*)?\**(?:Publication|Публикация)\**[ \t]*:\**[ \t]*(.*)$/im)?.[1]

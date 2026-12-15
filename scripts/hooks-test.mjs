@@ -209,6 +209,7 @@ const UNITS = [
   { id: 'vt22s2', weight: 3 }, // VT-22 stage 2: plan-check force-no-publication (new / old block), the closed-digest next-step line, force-guard decisions unchanged with the new text, the pr group's three new commands
   { id: 'vt22s3', weight: 4 }, // VT-22 stage 3: force-run.mjs after the block is closed — one more session for the publication only after a limit or a short failure, a second end the same way stops `completed`, a session that ends by itself is `completed`; the publication field of the force-queue summary for the three record kinds and no record
   { id: 'vt19s1', weight: 3 }, // VT-19 stage 1: a session sits under the task of its current folder (the transcript's tail), one rule for the snapshot, the pause and the hook, the repo label, the key of a task outside the repo
+  { id: 'vt21s3', weight: 3 }, // VT-21 stage 3: plan_critic key, plan-check force-no-critique (absent, report missing, not run without a reason, old block, migrated snapshot, off), the agent-guard spawn denial
   { id: 'vt17s4', weight: 2 }, // VT-17 stage 4: the session-wait hook (turn-ended, question, permission, elicitation, cleared, subagent, never blocks) and the waiting field of monitor.mjs
 ]
 const UNIT_IDS = new Set(UNITS.map(({ id }) => id))
@@ -807,14 +808,16 @@ check('report via Bash: a new report with a bare PASS — returned to the agent'
 const bashOk = bashGate(app, 'python3 write_report.py pro-review-4', () => write(app, { '.claude/tasks/T-7/checks/pro-review-4.md': '# pro-review\nFindings: critical 0 · major 0 · minor 0\n## AC\n2.1 PASS (`a.ts:3`, a=1) · 2.2 PASS (`a.ts:9`, b=2)\n' }))
 check('report via Bash: a new report with measured PASS — passes', bashOk.decision === 'allow', bashOk.text)
 
-const agentHook = (subagent_type, prompt, model) =>
-  runHook('agent-guard.mjs', { cwd: app, tool_name: 'Agent', tool_input: { subagent_type, prompt, ...(model ? { model } : {}) } }).decision
+// VT-21: a call that carries a model also carries `effort` (xhigh unless the fixture says otherwise; `null` leaves it out) — the review calls of the skills do the same
+const agentCall = (subagent_type, prompt, model, effort = model ? 'xhigh' : null) =>
+  runHook('agent-guard.mjs', { cwd: app, tool_name: 'Agent', tool_input: { subagent_type, prompt, ...(model ? { model } : {}), ...(effort ? { effort } : {}) } })
+const agentHook = (subagent_type, prompt, model, effort) => agentCall(subagent_type, prompt, model, effort).decision
 check('whole-branch pro-review without model — denied (the agent is on sonnet)', agentHook('stage-pipeline:pro-review', 'Тикет T-7, режим whole-branch. База origin/main.') === 'deny')
 check('S-1: whole-branch `stage-pipeline:Pro-Review` without model — denied as review-model', agentHook('stage-pipeline:Pro-Review', 'Ticket T-7, whole-branch mode.') === 'deny')
 check('whole-branch pro-review on opus — passes', agentHook('stage-pipeline:pro-review', 'Тикет T-7, whole-branch mode.', 'opus') === 'allow')
 check('stage pro-review — no model required', agentHook('stage-pipeline:pro-review', 'Тикет T-7, режим stage, этап 2. Перепроверка после whole-branch Request changes.') === 'allow')
 write(app, { '.claude/pipeline.config.local.md': '- review_model: sonnet\n' })
-check('review_model: sonnet in the config — whole-branch without model passes', agentHook('stage-pipeline:pro-review', 'Режим: whole-branch.') === 'allow')
+check('review_model: sonnet in the config — whole-branch without model passes (with effort xhigh)', agentHook('stage-pipeline:pro-review', 'Режим: whole-branch.', undefined, 'xhigh') === 'allow')
 rmSync(join(app, '.claude/pipeline.config.local.md'))
 check('no security_model — security-review without model passes', agentHook('stage-pipeline:security-review', 'Ticket T-7, base origin/main.') === 'allow')
 check('no security_model — security-review on opus passes', agentHook('stage-pipeline:security-review', 'Ticket T-7, base origin/main.', 'opus') === 'allow')
@@ -931,6 +934,98 @@ check('EN stage-implement: bold "**Confirmed**:" bullet — passes', agentHook('
 withForce('## Force run 2026-10-05 — completed 2026-10-05', 'Mode: autonomous.')
 check('EN stage-implement: closed block is not an open run — passes', agentHook('stage-pipeline:stage-implement', 'Ticket T-7, stage 2') === 'allow')
 check('EN whole-branch pro-review: "Mode: whole-branch" without model — denied', agentHook('stage-pipeline:pro-review', 'Ticket T-7, Mode: whole-branch.') === 'deny')
+// VT-21: review_effort — the calls held to review_model / security_model carry effort at or above the required level (xhigh by default)
+const effortWhole = 'Ticket T-7, whole-branch mode.'
+const effortDelta = 'Ticket T-7, pro-review --delta checks/pro-review-branch.md.'
+const effortFresh = 'Ticket T-7, stage mode, stage 3. Report checks/pro-review-3-fresh.md.'
+const effortText = (result) => JSON.stringify(result)
+// the rule ID goes to the firing log, not to the output: a refusal on the effort rule alone is a deny that names review_effort and asks for no other model
+const effortOnly = (result) => result.decision === 'deny' && /review_effort/.test(result.text) && !/Repeat the same call with model/.test(result.text)
+const noEffort = agentCall('stage-pipeline:pro-review', effortWhole, 'opus', null)
+check('AC-2.1: whole-branch pro-review on opus without effort — denied as review-effort, names review_effort and the repeat', effortOnly(noEffort) && /review_effort/.test(noEffort.text) && /effort: \\?"xhigh/.test(effortText(noEffort)), effortText(noEffort).slice(0, 300))
+check('AC-2.1: the refusal names the way out for a Claude Code without the effort parameter', /review_effort: off/.test(noEffort.text), noEffort.text)
+check('AC-2.1: whole-branch pro-review on opus with effort high — denied as review-effort', effortOnly(agentCall('stage-pipeline:pro-review', effortWhole, 'opus', 'high')))
+check('AC-2.1: whole-branch pro-review on opus with effort xhigh — passes', agentHook('stage-pipeline:pro-review', effortWhole, 'opus', 'xhigh') === 'allow')
+check('AC-2.1: whole-branch pro-review on opus with effort max — passes (above the required level)', agentHook('stage-pipeline:pro-review', effortWhole, 'opus', 'max') === 'allow')
+check('AC-2.1: an effort that is not a level counts as missing — denied', agentHook('stage-pipeline:pro-review', effortWhole, 'opus', 'ultra') === 'deny')
+const noBoth = agentCall('stage-pipeline:pro-review', effortWhole, 'sonnet', null)
+check('a call wrong on the model and missing the effort — one refusal tells both, on the model rule', noBoth.decision === 'deny' && /whole-branch pro-review runs on review_model/.test(noBoth.text) && /model: \\?"opus/.test(effortText(noBoth)) && /effort: \\?"xhigh/.test(effortText(noBoth)), effortText(noBoth).slice(0, 400))
+check('AC-2.2: delta pro-review on opus without effort — denied as review-effort', effortOnly(agentCall('stage-pipeline:pro-review', effortDelta, 'opus', null)))
+check('AC-2.2: delta pro-review on opus with effort high — denied', agentHook('stage-pipeline:pro-review', effortDelta, 'opus', 'high') === 'deny')
+check('AC-2.2: delta pro-review on opus with effort xhigh — passes', agentHook('stage-pipeline:pro-review', effortDelta, 'opus', 'xhigh') === 'allow')
+check('AC-2.2: fresh pass on opus without effort — denied as review-effort', effortOnly(agentCall('stage-pipeline:pro-review', effortFresh, 'opus', null)))
+check('AC-2.2: fresh pass on opus with effort high — denied', agentHook('stage-pipeline:pro-review', effortFresh, 'opus', 'high') === 'deny')
+check('AC-2.2: fresh pass on opus with effort xhigh — passes', agentHook('stage-pipeline:pro-review', effortFresh, 'opus', 'xhigh') === 'allow')
+const freshNoModel = agentCall('stage-pipeline:pro-review', effortFresh, undefined, null)
+check('S-1: fresh pass without model and effort — denied (the agent is on sonnet), the model named', freshNoModel.decision === 'deny' && /Repeat the same call with model: \\?"opus/.test(effortText(freshNoModel)), effortText(freshNoModel).slice(0, 300))
+check('S-1: fresh pass without model at effort xhigh — denied', agentHook('stage-pipeline:pro-review', effortFresh, undefined, 'xhigh') === 'deny')
+check('S-1: fresh pass with an empty model — denied', runHook('agent-guard.mjs', { cwd: app, tool_name: 'Agent', tool_input: { subagent_type: 'stage-pipeline:pro-review', prompt: effortFresh, model: '', effort: 'xhigh' } }).decision === 'deny')
+check('AC-2.2: stage-mode pro-review without model and without effort — passes', agentHook('stage-pipeline:pro-review', 'Ticket T-7, stage mode, stage 2.') === 'allow')
+check('AC-2.3: no security_model — security-review without effort passes', agentHook('stage-pipeline:security-review', 'Ticket T-7.', 'opus', null) === 'allow')
+write(app, { '.claude/pipeline.config.local.md': '- security_model: opus\n' })
+check('AC-2.3: security_model: opus — security-review on opus without effort — denied as review-effort', effortOnly(agentCall('stage-pipeline:security-review', 'Ticket T-7.', 'opus', null)))
+check('AC-2.3: security_model: opus — security-review on opus with effort xhigh — passes', agentHook('stage-pipeline:security-review', 'Ticket T-7.', 'opus', 'xhigh') === 'allow')
+const secBoth = agentCall('stage-pipeline:security-review', 'Ticket T-7.', undefined, null)
+check('AC-2.3: security_model: opus — a call missing both model and effort gets one refusal naming both', secBoth.decision === 'deny' && /model: \\?"opus/.test(effortText(secBoth)) && /effort: \\?"xhigh/.test(effortText(secBoth)), effortText(secBoth).slice(0, 300))
+write(app, { '.claude/pipeline.config.local.md': '- review_effort: high\n' })
+check('AC-2.4: review_effort: high — whole-branch on opus with effort high passes', agentHook('stage-pipeline:pro-review', effortWhole, 'opus', 'high') === 'allow')
+check('AC-2.4: review_effort: high — effort medium denied', agentHook('stage-pipeline:pro-review', effortWhole, 'opus', 'medium') === 'deny')
+for (const off of ['inherit', 'off', '—', 'none']) {
+  write(app, { '.claude/pipeline.config.local.md': `- review_effort: ${off}\n` })
+  check(`AC-2.4: review_effort: ${off} — the rule is off, a call without effort passes`, agentHook('stage-pipeline:pro-review', effortWhole, 'opus', null) === 'allow')
+}
+write(app, { '.claude/pipeline.config.local.md': '- review_effort: hihg   # a typo\n' })
+check('AC-2.4: review_effort with a typo reads as the default xhigh, not as off — a call without effort is denied', agentHook('stage-pipeline:pro-review', effortWhole, 'opus', null) === 'deny')
+write(app, { '.claude/pipeline.config.local.md': '- review_model: sonnet\n' })
+check('review_model: sonnet — whole-branch on sonnet without effort is denied as review-effort (the rule follows the call the hook holds)', effortOnly(agentCall('stage-pipeline:pro-review', effortWhole, 'sonnet', null)))
+rmSync(join(app, '.claude/pipeline.config.local.md'))
+// VT-21 stage 3 (AC-3.3): the plan critic is held to review_model and review_effort like a whole-branch review
+const criticPrompt = 'Ticket T-7. Plan critique, report checks/plan-critic.md.'
+check('AC-3.3: plan-critic without model — denied (the agent is on sonnet), the model named', agentCall('stage-pipeline:plan-critic', criticPrompt, undefined, null).decision === 'deny' && /model of the plan critic is/.test(agentCall('stage-pipeline:plan-critic', criticPrompt, undefined, null).text))
+check('AC-3.3: plan-critic on sonnet with effort xhigh — denied', agentHook('stage-pipeline:plan-critic', criticPrompt, 'sonnet', 'xhigh') === 'deny')
+check('AC-3.3: plan-critic on opus without effort — denied as review-effort', effortOnly(agentCall('stage-pipeline:plan-critic', criticPrompt, 'opus', null)))
+check('AC-3.3: plan-critic on opus with effort high — denied', agentHook('stage-pipeline:plan-critic', criticPrompt, 'opus', 'high') === 'deny')
+check('AC-3.3: plan-critic on opus with effort xhigh — passes', agentHook('stage-pipeline:plan-critic', criticPrompt, 'opus', 'xhigh') === 'allow')
+check('AC-3.3: plan-critic on opus with effort max — passes', agentHook('stage-pipeline:plan-critic', criticPrompt, 'opus', 'max') === 'allow')
+check('AC-3.3: plan-critic under a plugin prefix with other case — held the same', agentHook('stage-pipeline:Plan-Critic', criticPrompt, 'sonnet', 'xhigh') === 'deny')
+const criticOwn = agentCall('stage-pipeline:plan-critic', criticPrompt, 'sonnet', 'xhigh')
+check('S-2: the plan-critic refusals do not carry the Confirmed-line head (stage-force, Step 0)', criticOwn.decision === 'deny' && !/\(stage-force, Step 0\)/.test(criticOwn.text) && !/\(stage-force, Step 0\)/.test(agentCall('stage-pipeline:plan-critic', criticPrompt, 'opus', null).text))
+check('S-3: a general-purpose agent doing the plan critique by its description — denied, the plan-critic agent named', (() => { const r = runHook('agent-guard.mjs', { cwd: app, tool_name: 'Agent', tool_input: { subagent_type: 'general-purpose', description: 'Plan critique for T-7', prompt: criticPrompt, model: 'opus', effort: 'xhigh' } }); return r.decision === 'deny' && /stage-pipeline:plan-critic/.test(r.text) })())
+check('S-3: an untyped call that points at agents/plan-critic.md — denied', runHook('agent-guard.mjs', { cwd: app, tool_name: 'Agent', tool_input: { description: 'Review the plan', prompt: 'Follow agents/plan-critic.md for T-7.' } }).decision === 'deny')
+check('S-3: a general-purpose call that only mentions the plan in passing — passes', runHook('agent-guard.mjs', { cwd: app, tool_name: 'Agent', tool_input: { subagent_type: 'general-purpose', description: 'Find the login handler', prompt: 'Look for the login handler. The plan is in STAGES.md.' } }).decision === 'allow')
+write(app, { '.claude/pipeline.config.local.md': '- review_model: sonnet\n' })
+check('AC-3.3: review_model: sonnet — plan-critic on sonnet with effort xhigh passes', agentHook('stage-pipeline:plan-critic', criticPrompt, 'sonnet', 'xhigh') === 'allow')
+rmSync(join(app, '.claude/pipeline.config.local.md'))
+// VT-21 stage 4: `/stage-plan <TICKET> fable` writes `Critic model: fable` into the header; the critic of that task is held to it
+const criticStages = readFileSync(stagesPath, 'utf8')
+const withCriticLine = (line) => write(app, { '.claude/tasks/T-7/STAGES.md': criticStages.replace(/^(# .*\n)/, `$1${line}\n`) })
+withCriticLine('Critic model: fable')
+const criticOpus = agentCall('stage-pipeline:plan-critic', criticPrompt, 'opus', 'xhigh')
+check('AC-4.2: `Critic model: fable` in the header — the critic on opus is denied, the line named', criticOpus.decision === 'deny' && /Critic model:/.test(criticOpus.text) && /model: \\?"fable/.test(effortText(criticOpus)), criticOpus.text)
+check('AC-4.2: `Critic model: fable` — the critic on fable with effort high passes', agentHook('stage-pipeline:plan-critic', criticPrompt, 'fable', 'high') === 'allow')
+check('AC-4.2: `Critic model: fable` — effort medium or none is denied, `high` named', effortOnly(agentCall('stage-pipeline:plan-critic', criticPrompt, 'fable', 'medium')) && /effort: \\?"high/.test(effortText(agentCall('stage-pipeline:plan-critic', criticPrompt, 'fable', null))))
+check('AC-4.2: `Critic model: fable` — the whole-branch review stays on review_model', agentHook('stage-pipeline:pro-review', effortWhole, 'fable', 'xhigh') === 'deny' && agentHook('stage-pipeline:pro-review', effortWhole, 'opus', 'xhigh') === 'allow')
+write(app, { '.claude/pipeline.config.local.md': '- review_effort: medium\n' })
+check('AC-4.2: review_effort: medium — fable needs only medium, the cap never raises the level', agentHook('stage-pipeline:plan-critic', criticPrompt, 'fable', 'medium') === 'allow' && agentHook('stage-pipeline:plan-critic', criticPrompt, 'fable', 'low') === 'deny')
+write(app, { '.claude/pipeline.config.local.md': '- review_effort: off\n' })
+check('AC-4.2: review_effort: off — fable passes without effort, opus is still denied by the model', agentHook('stage-pipeline:plan-critic', criticPrompt, 'fable', null) === 'allow' && agentHook('stage-pipeline:plan-critic', criticPrompt, 'opus', null) === 'deny')
+rmSync(join(app, '.claude/pipeline.config.local.md'))
+git(app, 'checkout', '-qb', 'elsewhere')
+check('AC-4.2: the session is on another branch — the task is found by the ticket of the prompt', agentHook('stage-pipeline:plan-critic', criticPrompt, 'fable', 'high') === 'allow' && agentHook('stage-pipeline:plan-critic', criticPrompt, 'opus', 'xhigh') === 'deny')
+check('AC-4.2: another branch and no ticket in the prompt — review_model as before', agentHook('stage-pipeline:plan-critic', 'Plan critique.', 'opus', 'xhigh') === 'allow')
+git(app, 'checkout', '-q', 'T-7/feat/g')
+git(app, 'branch', '-qD', 'elsewhere')
+withCriticLine('**Модель критика:** `fable`')
+check('AC-4.2: the Russian form of the line — held to fable', agentHook('stage-pipeline:plan-critic', criticPrompt, 'fable', 'high') === 'allow' && agentHook('stage-pipeline:plan-critic', criticPrompt, 'opus', 'xhigh') === 'deny')
+withCriticLine('Язык: ru  Модель критика: fable')
+check('AC-4.2: the line after two spaces, next to another field — held to fable', agentHook('stage-pipeline:plan-critic', criticPrompt, 'fable', 'high') === 'allow' && agentHook('stage-pipeline:plan-critic', criticPrompt, 'opus', 'xhigh') === 'deny')
+withCriticLine('Language: en · Critic model: fable')
+check('AC-4.2: the line after `·` — held to fable', agentHook('stage-pipeline:plan-critic', criticPrompt, 'fable', 'high') === 'allow')
+withCriticLine('Critic model: fabel')
+check('AC-4.2: an unknown model in the line — review_model as before', agentHook('stage-pipeline:plan-critic', criticPrompt, 'opus', 'xhigh') === 'allow')
+write(app, { '.claude/tasks/T-7/STAGES.md': `${criticStages}\nCritic model: fable\n` })
+check('AC-4.2: the line outside the header does not count', agentHook('stage-pipeline:plan-critic', criticPrompt, 'opus', 'xhigh') === 'allow')
+write(app, { '.claude/tasks/T-7/STAGES.md': criticStages })
 
 withForce('## Force-прогон 2026-10-05', 'Режим: автономный.\nПодтверждено: 2026-10-05 — «да»')
 write(app, { 'src/a.ts': 'export const a = 2\n', 'msg.txt': 'T-7: правка\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n' })
@@ -7633,7 +7728,7 @@ if (unit('vt5s10')) {
   const CATEGORIES = 'Screens and states — Clear; Copy and i18n — Clear; Permissions and gating — Clear; Breakpoints — Clear; Motion — Clear; A11y — Clear; Data — Clear; Platform parity — Clear; Look — Clear; Terminology — Clear; Boundaries — Clear; Environment and access — Clear'
   const force = (heading, { deps = true, taxonomy = true, publication = true } = {}) =>
     `${heading}\nMode: autonomous.\nInterview answers: none\nAssumptions:\n- accepted X — Rollback: cheap, revert the line — Basis: guess\n` +
-    `${publication ? 'Publication: off — interview answer\n' : ''}${deps ? 'Stage dependencies: none\n' : ''}${taxonomy ? `Taxonomy: ${CATEGORIES}\n` : ''}Boundaries: none\nConfirmed: ${TODAY} — no questions\n\n`
+    `${publication ? 'Publication: off — interview answer\nPlan critique: not run — fixture\n' : ''}${deps ? 'Stage dependencies: none\n' : ''}${taxonomy ? `Taxonomy: ${CATEGORIES}\n` : ''}Boundaries: none\nConfirmed: ${TODAY} — no questions\n\n`
   const plan = ({ acs, extra = '', forceBlock = force(`## Force run ${TODAY}`), earlier = '' }) =>
     `# P-1: task\nBranch: \`P-1/feat/x\`\nLanguage: en\n\n## Status: stage 1\n${earlier}\n${forceBlock}## Stages\n\n### Stage 1: logic  [status: in-progress]  logic-only\nWhat exists:\n${extra}Acceptance criteria:\n${acs}\n`
   const GOOD_AC = '- `AC-1.1` WHEN a is read THEN it is 1 — [verify: pro-review]\n- `AC-1.2` WHEN b THEN c — [verify: devtools-verify]\n'
@@ -7708,7 +7803,7 @@ if (unit('vt5s10f1')) {
   const opts = (extra = {}) => ({ taskDir, dataDir: null, roots: [fx], config: '', ...extra })
   const rules = (result, level = 'problems') => result[level].map((finding) => finding.rule)
   const msgs = (result, level = 'problems') => result[level].map((finding) => finding.message).join('\n')
-  const forceEn = (heading, body = '') => `${heading}\nMode: autonomous.\nAssumptions:\n- accepted X — Rollback: cheap — Basis: guess\n${body}Publication: off — interview answer\nStage dependencies: none\nTaxonomy: ${EN}\nConfirmed: ${D} — no questions\n\n`
+  const forceEn = (heading, body = '') => `${heading}\nMode: autonomous.\nAssumptions:\n- accepted X — Rollback: cheap — Basis: guess\n${body}Publication: off — interview answer\nPlan critique: not run — fixture\nStage dependencies: none\nTaxonomy: ${EN}\nConfirmed: ${D} — no questions\n\n`
   const mk = ({ stages, sections = '', force = forceEn(`## Force run ${D}`), earlier = '' }) => `# P-2: task\nBranch: \`P-2/feat/x\`\n\n## Status: stage 1\n${earlier}\n${force}${sections}## Stages\n\n${stages}`
   const logicStage = (n, acs, extra = '') => `### Stage ${n}: s${n}  [status: todo]  logic-only\nWhat exists:\n${extra}Acceptance criteria:\n${acs}\n`
   const ac = (id, tag = ' — [verify: pro-review]') => `- \`AC-${id}\` WHEN a THEN b${tag}\n`
@@ -7755,7 +7850,7 @@ if (unit('vt5s10f1')) {
   // M-3: the new Force fields end the Assumptions list; a bullet Taxonomy keeps its "Boundaries" category.
   {
     const cats = EN.split('; ').map((entry) => `- ${entry.replace(' — ', ': ')}\n`).join('')
-    const block = `## Force run ${D}\nMode: autonomous.\nAssumptions:\n- accepted X — Rollback: cheap — Basis: guess\nChecked before start:\n- the \`status\` field is on dev — GET /api/orders/1 → 200\nNot proven:\n- the stand is writable — not observable\nBlocker forecast:\n- stage 1 — none\nPublication: off — interview answer\nStage dependencies: none\nTaxonomy:\n${cats}Confirmed: ${D} — no questions\n\n`
+    const block = `## Force run ${D}\nMode: autonomous.\nAssumptions:\n- accepted X — Rollback: cheap — Basis: guess\nChecked before start:\n- the \`status\` field is on dev — GET /api/orders/1 → 200\nNot proven:\n- the stand is writable — not observable\nBlocker forecast:\n- stage 1 — none\nPublication: off — interview answer\nPlan critique: not run — fixture\nStage dependencies: none\nTaxonomy:\n${cats}Confirmed: ${D} — no questions\n\n`
     const result = checkPlan(mk({ stages: logicStage(1, ac('1.1')), force: block }), opts())
     check('plan-check/decisions: probe bullets (`Checked before start:`, `Not proven:`, `Blocker forecast:`) after `Assumptions:` are not assumptions; a bullet Taxonomy naming Boundaries is complete', result.problems.length === 0, msgs(result))
     const bare = block.replace(' — Rollback: cheap', '')
@@ -7806,7 +7901,7 @@ if (unit('vt5s10f1')) {
     check('plan-check: a Force block with all fields — no problem', checkPlan(mk({ stages: logicStage(1, ac('1.1')) }), opts()).problems.length === 0)
     const ru = (drop = '') => mk({
       stages: `### Этап 1: первый  [status: todo]  logic-only\nЧто есть:\nКритерии приёмки:\n${ac('1.1')}`,
-      force: `## Force-прогон ${D}\nРежим: автономный.\nДопущения:\n- принято X — Откат: дёшево, одна строка — Основание: догадка\nПубликация: off — ответ интервью\n${drop.includes('deps') ? '' : 'Зависимости этапов: нет\n'}${drop.includes('tax') ? '' : `Таксономия: ${RU}\n`}Подтверждено: ${D} — без вопросов\n\n`,
+      force: `## Force-прогон ${D}\nРежим: автономный.\nДопущения:\n- принято X — Откат: дёшево, одна строка — Основание: догадка\nПубликация: off — ответ интервью\nКритика плана: не запускался — фикстура\n${drop.includes('deps') ? '' : 'Зависимости этапов: нет\n'}${drop.includes('tax') ? '' : `Таксономия: ${RU}\n`}Подтверждено: ${D} — без вопросов\n\n`,
     })
     const okRu = checkPlan(ru(), opts())
     check('plan-check ru: a Russian plan (Force block, dependencies, taxonomy and criteria fields in Russian) — no problems, the stage is read', okRu.problems.length === 0 && okRu.stages.length === 1 && okRu.stages[0].summary.acs === 1, msgs(okRu))
@@ -8765,7 +8860,7 @@ if (unit('vt5s11a')) {
     git(wt, 'commit', '-qm', 'stage 1')
     const cats = 'Screens and states — Clear; Copy and i18n — Clear; Permissions and gating — Clear; Breakpoints — Clear; Motion — Clear; A11y — Clear; Data — Clear; Platform parity — Clear; Look — Clear; Terminology — Clear; Boundaries — Clear; Environment and access — Clear'
     const head = '# MW-1: task\nBranch: `MW-1/feat`\nLanguage: en\n\n## Status: stage 2\n\n'
-    const force = `## Force run ${AREL}\nMode: autonomous.\nInterview answers: none\nAssumptions:\n- accepted X — Rollback: cheap, revert the line — Basis: guess\nPublication: off — interview answer\nStage dependencies: none\nTaxonomy: ${cats}\nBoundaries: none\nConfirmed: ${AREL} — no questions\n\n`
+    const force = `## Force run ${AREL}\nMode: autonomous.\nInterview answers: none\nAssumptions:\n- accepted X — Rollback: cheap, revert the line — Basis: guess\nPublication: off — interview answer\nPlan critique: not run — fixture\nStage dependencies: none\nTaxonomy: ${cats}\nBoundaries: none\nConfirmed: ${AREL} — no questions\n\n`
     const stage1 = '## Stages\n\n### Stage 1: model  [status: done]  logic-only\nAcceptance criteria:\n- `AC-1.1` WHEN a THEN b — [verify: pro-review]\n\n'
     const stage2 = (ref) => `### Stage 2: use it  [status: todo]  logic-only\nReuse: the helper at ${ref} (written in stage 1)\nAcceptance criteria:\n- \`AC-2.1\` WHEN c THEN d — [verify: pro-review]\n`
     const tdir = join(base, '.claude/tasks/MW-1')
@@ -12193,11 +12288,11 @@ if (unit('vt17s6')) {
       const mem = (availableGB, pressure) => ({ pressure, availableBytes: availableGB * GB })
       const ent = (pid, kind, extra = {}) => ({ pid, key: `k${pid}`, repo: '/r', command: 'c', kind, since: now, started: now, expectedBytes: 1.5 * GB, paused: false, ...extra })
       const verdict = (self, runningList, memory) => hq.decide({ self, waiters: [], running: runningList, memory, order: [], now, cfg: cfgD })
-      const browserRunning = ent(7001, 'browser', { expectedBytes: 0.8 * GB })
-      check('heavy-queue AC-1.12: a check waiter with only a browser running starts at warn pressure with 1.2 GB available', verdict(ent(7002, 'check'), [browserRunning], mem(1.2, 'warn')).admit === true)
-      check('heavy-queue AC-1.12: a check waiter with only a browser running starts at critical pressure', verdict(ent(7002, 'check'), [browserRunning], mem(0.3, 'critical')).admit === true)
-      check('heavy-queue AC-1.12: a check waiter with a check running follows the old rules (warn, 1.2 GB: waits; critical: waits)', verdict(ent(7002, 'check'), [ent(7003, 'check')], mem(1.2, 'warn')).admit === false && verdict(ent(7002, 'check'), [ent(7003, 'check')], mem(8, 'critical')).admit === false)
-      check('heavy-queue AC-1.12: a check running next to a browser still holds a second check back (the browser does not make the machine idle or busy)', verdict(ent(7002, 'check'), [browserRunning, ent(7003, 'check')], mem(1.2, 'warn')).admit === false)
+      const browserRunning = ent(997001, 'browser', { expectedBytes: 0.8 * GB })
+      check('heavy-queue AC-1.12: a check waiter with only a browser running starts at warn pressure with 1.2 GB available', verdict(ent(997002, 'check'), [browserRunning], mem(1.2, 'warn')).admit === true)
+      check('heavy-queue AC-1.12: a check waiter with only a browser running starts at critical pressure', verdict(ent(997002, 'check'), [browserRunning], mem(0.3, 'critical')).admit === true)
+      check('heavy-queue AC-1.12: a check waiter with a check running follows the old rules (warn, 1.2 GB: waits; critical: waits)', verdict(ent(997002, 'check'), [ent(997003, 'check')], mem(1.2, 'warn')).admit === false && verdict(ent(997002, 'check'), [ent(997003, 'check')], mem(8, 'critical')).admit === false)
+      check('heavy-queue AC-1.12: a check running next to a browser still holds a second check back (the browser does not make the machine idle or busy)', verdict(ent(997002, 'check'), [browserRunning, ent(997003, 'check')], mem(1.2, 'warn')).admit === false)
       check('heavy-queue AC-1.12: a browser waiter is unchanged — a running browser counts, shortage makes it wait', verdict(ent(7004, 'browser', { expectedBytes: 0.8 * GB }), [browserRunning], mem(1.2, 'warn')).admit === false && verdict(ent(7004, 'browser', { expectedBytes: 0.8 * GB }), [], mem(1.2, 'warn')).admit === true)
     }
 
@@ -12951,15 +13046,15 @@ if (unit('vt17f2')) {
     check('processes: identitiesOf gives the identity string identityOf gives and leaves a gone PID out', ids?.get(process.pid) === proc.identityOf(process.pid) && !ids.has(deadPid))
 
     // ── finding 2 (and 8): the D9 layout — the session works in the main tree, run-check runs in the task's worktree
-    const SESSION = 7001
+    const SESSION = 997001
     const CHROME = 'Google Chrome --user-data-dir=/tmp/puppeteer_dev_chrome_profile-abc'
     const MCP = 'npm exec chrome-devtools-mcp@1.6.0 --isolated'
     const CLAUDE = '/usr/local/bin/claude --resume'
     const tableOf = (claudeArgs = CLAUDE) => new Map([
       [process.pid, row(process.pid, SESSION, 'node run-check.mjs')],
       [SESSION, row(SESSION, 1, claudeArgs)],
-      [7002, row(7002, SESSION, MCP)],
-      [7003, row(7003, 7002, CHROME, { rssKb: 400_000 })],
+      [997002, row(997002, SESSION, MCP)],
+      [997003, row(997003, 997002, CHROME, { rssKb: 400_000 })],
     ])
     const mainInfo = { key: '/m', task: false, root: '/m', ticket: null, taskDir: null }
     const worktreeInfo = { key: '/m#VT-17', task: true, root: '/m', ticket: 'VT-17', taskDir: '/m/.claude/tasks' }
@@ -12973,7 +13068,7 @@ if (unit('vt17f2')) {
     check('monitor finding 2: run-check in the worktree records the pair — the session is on the task\'s card, its load with it', recorded?.pid === SESSION && paired.task === '/m#VT-17' && paired.ticket === 'VT-17' && paired.root === '/m' && paired.load.kinds.browser.count === 1, JSON.stringify(paired))
     const stoppedPids = []
     const hit = mon.signalTaskBrowsers('/m#VT-17', 'SIGSTOP', { table: tableOf(), kill: (pid) => { stoppedPids.push(pid) }, data: dataDir, identity: () => 'x', ...seams })
-    check('monitor finding 2: the pause of the task stops the browser of the session that sits in the main tree', stoppedPids.includes(7003) && hit.includes(7003), JSON.stringify(stoppedPids))
+    check('monitor finding 2: the pause of the task stops the browser of the session that sits in the main tree', stoppedPids.includes(997003) && hit.includes(997003), JSON.stringify(stoppedPids))
     const none = mon.signalTaskBrowsers('/m', 'SIGSTOP', { table: tableOf(), kill: () => {}, data: dataDir, identity: () => 'x', ...seams })
     check('monitor finding 2: the pause of the main tree\'s key does not touch it', none.length === 0)
     hq.recordSessionTask(mainInfo, { table: tableOf(), identity })
@@ -12982,7 +13077,7 @@ if (unit('vt17f2')) {
     check('monitor finding 2: a pair of a process whose identity changed (another command line under the same PID) is dropped', sessionOf(tableOf('/usr/local/bin/claude --other')).task === null && !hq.readSessionTasks(tableOf('/usr/local/bin/claude --other')).has(SESSION))
     const gone = tableOf()
     gone.delete(SESSION)
-    check('monitor finding 2: a pair of a dead process is dropped on the next write', (() => { hq.recordSessionTask(mainInfo, { table: new Map([[process.pid, row(process.pid, 7100, 'node run-check.mjs')], [7100, row(7100, 1, '/usr/local/bin/claude')]]), identity: () => null }); return !hq.readSessionTasks(tableOf()).has(SESSION) })())
+    check('monitor finding 2: a pair of a dead process is dropped on the next write', (() => { hq.recordSessionTask(mainInfo, { table: new Map([[process.pid, row(process.pid, 997100, 'node run-check.mjs')], [997100, row(997100, 1, '/usr/local/bin/claude')]]), identity: () => null }); return !hq.readSessionTasks(tableOf()).has(SESSION) })())
 
     // the browser hook: the paused task holds the call, even when the session has its browser
     hq.recordSessionTask(worktreeInfo, { table: tableOf(), identity })
@@ -14046,7 +14141,7 @@ if (unit('vt22s2')) {
   const CATS = 'Screens and states — Clear; Copy and i18n — Clear; Permissions and gating — Clear; Breakpoints — Clear; Motion — Clear; A11y — Clear; Data — Clear; Platform parity — Clear; Look — Clear; Terminology — Clear; Boundaries — Clear; Environment and access — Clear'
   const AC = '- `AC-1.1` WHEN a THEN b — [verify: pro-review]\n'
   const block = (heading, publication) =>
-    `${heading}\nMode: autonomous.\nInterview answers: none\nAssumptions:\n- accepted X — Rollback: cheap, revert the line — Basis: guess\n${publication === null ? '' : `${publication}\n`}Stage dependencies: none\nTaxonomy: ${CATS}\nBoundaries: none\nConfirmed: ${TODAY} — no questions\n\n`
+    `${heading}\nMode: autonomous.\nInterview answers: none\nAssumptions:\n- accepted X — Rollback: cheap, revert the line — Basis: guess\n${publication === null ? '' : `${publication}\n`}Plan critique: not run — fixture\nStage dependencies: none\nTaxonomy: ${CATS}\nBoundaries: none\nConfirmed: ${TODAY} — no questions\n\n`
   const planText = (force, earlier = '') => `# P-2: task\nBranch: \`P-2/feat/x\`\nLanguage: en\n\n## Status: stage 1\n${earlier}\n${force}## Stages\n\n### Stage 1: logic  [status: in-progress]  logic-only\nWhat exists:\nAcceptance criteria:\n${AC}\n`
   const app = join(root, 'app')
   repoAt(app, 'main')
@@ -14176,6 +14271,99 @@ if (unit('vt22s2')) {
   const baseJson = JSON.parse(readFileSync(join(PLUGIN, '..', 'permissions/base.json'), 'utf8'))
   check('AC-2.6: the pr group narrows no glab ask rule (the profile of origin/main has `Bash(glab *)` in ask whole)', !Object.keys(baseJson.groups.pr.narrowsAsk).some((rule) => /glab/.test(rule)) && baseJson.ask.includes('Bash(glab *)'), Object.keys(baseJson.groups.pr.narrowsAsk).join(' '))
 
+  rmSync(root, { recursive: true, force: true })
+}
+
+if (unit('vt21s3')) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'vt21s3-')))
+  const { checkPlan } = await import(join(PLUGIN, 'plan-check.mjs'))
+  const { planCriticOn } = await import(join(PLUGIN, 'hooks/pipeline-state.mjs'))
+  const { planCritique } = await import(join(PLUGIN, 'markers.mjs'))
+  const TODAY = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+  const CATS = 'Screens and states — Clear; Copy and i18n — Clear; Permissions and gating — Clear; Breakpoints — Clear; Motion — Clear; A11y — Clear; Data — Clear; Platform parity — Clear; Look — Clear; Terminology — Clear; Boundaries — Clear; Environment and access — Clear'
+  const AC = '- `AC-1.1` WHEN a THEN b — [verify: pro-review]\n'
+  const block = (heading, critique) =>
+    `${heading}\nMode: autonomous.\nInterview answers: none\nAssumptions:\n- accepted X — Rollback: cheap, revert the line — Basis: guess\nPublication: off — fixture\n${critique === null ? '' : `${critique}\n`}Stage dependencies: none\nTaxonomy: ${CATS}\nBoundaries: none\nConfirmed: ${TODAY} — no questions\n\n`
+  const planText = (force, earlier = '') => `# P-3: task\nBranch: \`P-3/feat/x\`\nLanguage: en\n\n## Status: stage 1\n${earlier}\n${force}## Stages\n\n### Stage 1: logic  [status: in-progress]  logic-only\nWhat exists:\nAcceptance criteria:\n${AC}\n`
+  const app = join(root, 'app')
+  repoAt(app, 'main')
+  git(app, 'checkout', '-qb', 'P-3/feat/x')
+  const taskDir = join(app, '.claude/tasks/P-3')
+  const setPlan = (text) => write(app, { '.claude/pipeline.config.md': '- task_path: .claude/tasks/\n- main_branch: main\n', '.claude/tasks/P-3/STAGES.md': text })
+  const opts = (dataDir, config = '') => ({ taskDir, dataDir, roots: [app], config })
+  const primed = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'plan-check-data-'))
+    checkPlan('# P-3: task\n\n### Stage 9: other  [status: todo]  logic-only\nAcceptance criteria:\n', opts(dir))
+    return dir
+  }
+  const rulesOf = (result, kind = 'problems') => result[kind].map((finding) => finding.rule)
+  const report = () => write(app, { '.claude/tasks/P-3/checks/plan-critic.md': '# Plan critique — P-3\nFindings: critical 0 · major 0 · minor 0\n' })
+  const noReport = () => rmSync(join(taskDir, 'checks/plan-critic.md'), { force: true })
+
+  // AC-3.6: the config key — only the word `off` turns the critic off
+  check('AC-3.6: no plan_critic key — the critic is on', planCriticOn('- review_model: opus\n') === true)
+  check('AC-3.6: `plan_critic: off` — off', planCriticOn('## Models\n- plan_critic: off\n') === false)
+  check('AC-3.6: `plan_critic: OFF   # no` — off, comment cut', planCriticOn('- plan_critic: OFF   # no\n') === false)
+  for (const word of ['of', 'on', 'no', 'false', '—']) check(`AC-3.6: \`plan_critic: ${word}\` (a typo or another word) — stays on`, planCriticOn(`- plan_critic: ${word}\n`) === true)
+
+  // the field value
+  check('planCritique: the report form with a model', planCritique('Plan critique: checks/plan-critic.md — opus\n').kind === 'report' && planCritique('Plan critique: checks/plan-critic.md — opus\n').model === 'opus')
+  check('planCritique: the Russian forms', planCritique('Критика плана: не запускался — лимит\n').reason === 'лимит' && planCritique('- **Критика плана**: `checks/plan-critic.md — opus`\n').kind === 'report')
+  check('planCritique: the feminine and neuter Russian forms of "not run"', planCritique('Критика плана: не запускалась — лимит\n').reason === 'лимит' && planCritique('Критика плана: не запускалось\n').kind === 'not-run')
+  check('planCritique: `not run` with no reason / a no-value word has an empty reason', planCritique('Plan critique: not run\n').reason === '' && planCritique('Plan critique: not run — none\n').reason === '')
+  check('planCritique: no field / another text', planCritique('Mode: x\n').kind === 'absent' && planCritique('Plan critique: fine\n').kind === 'other')
+
+  // AC-3.2: a new Force block without the field is a problem
+  noReport()
+  const without = checkPlan(planText(block(`## Force run ${TODAY}`, null)), opts(primed()))
+  check('AC-3.2: a new Force block without `Plan critique:` — problem force-no-critique', rulesOf(without).includes('force-no-critique'), JSON.stringify(without.problems))
+  report()
+  const withReport = checkPlan(planText(block(`## Force run ${TODAY}`, 'Plan critique: checks/plan-critic.md — opus')), opts(primed()))
+  check('AC-3.2: the field names a report that is there — no problem', !rulesOf(withReport).includes('force-no-critique'), JSON.stringify(withReport.problems))
+  const withRu = checkPlan(planText(block(`## Force-прогон ${TODAY}`, 'Критика плана: checks/plan-critic.md — opus')), opts(primed()))
+  check('AC-3.2: the Russian form of the field counts', !rulesOf(withRu).includes('force-no-critique'))
+  noReport()
+  const missingFile = checkPlan(planText(block(`## Force run ${TODAY}`, 'Plan critique: checks/plan-critic.md — opus')), opts(primed()))
+  check('AC-3.2: the field names a report that does not exist — problem (the field is not only prose)', rulesOf(missingFile).includes('force-no-critique') && /does not exist/.test(JSON.stringify(missingFile.problems)), JSON.stringify(missingFile.problems))
+  const notRun = checkPlan(planText(block(`## Force run ${TODAY}`, 'Plan critique: not run — spending limit of the organization')), opts(primed()))
+  check('AC-3.6: the English `not run` form with a reason is accepted', !rulesOf(notRun).includes('force-no-critique'), JSON.stringify(notRun.problems))
+  const notRunRu = checkPlan(planText(block(`## Force-прогон ${TODAY}`, 'Критика плана: не запускался — лимит расходов')), opts(primed()))
+  check('AC-3.6: the Russian `not run` form with a reason is accepted', !rulesOf(notRunRu).includes('force-no-critique'))
+  const noReason = checkPlan(planText(block(`## Force run ${TODAY}`, 'Plan critique: not run')), opts(primed()))
+  check('AC-3.6: `not run` with no reason — problem', rulesOf(noReason).includes('force-no-critique') && /no reason/.test(JSON.stringify(noReason.problems)), JSON.stringify(noReason.problems))
+  const other = checkPlan(planText(block(`## Force run ${TODAY}`, 'Plan critique: looked fine')), opts(primed()))
+  check('AC-3.6: a text that is neither form — problem', rulesOf(other).includes('force-no-critique'))
+  const off = checkPlan(planText(block(`## Force run ${TODAY}`, null)), opts(primed(), '## Models\n- plan_critic: off\n'))
+  check('AC-3.6: `plan_critic: off` — a block with no field is not a problem or a warning', !rulesOf(off).includes('force-no-critique') && !rulesOf(off, 'warnings').includes('force-no-critique'), JSON.stringify(off))
+  const typo = checkPlan(planText(block(`## Force run ${TODAY}`, null)), opts(primed(), '- plan_critic: of\n'))
+  check('AC-3.6: a typo in the key does not turn the requirement off', rulesOf(typo).includes('force-no-critique'))
+
+  // a block opened before the release is a warning; so is one there at the first look of the field
+  const oldDir = mkdtempSync(join(tmpdir(), 'plan-check-data-'))
+  const old = checkPlan(planText(block('## Force run 2026-09-02', null), '- 2026-09-01 plan written\n'), opts(oldDir))
+  check('AC-3.2: a block opened before the release — a warning, not a problem', !rulesOf(old).includes('force-no-critique') && rulesOf(old, 'warnings').includes('force-no-critique'), JSON.stringify(old))
+  const staleDir = mkdtempSync(join(tmpdir(), 'plan-check-data-'))
+  const staleText = planText(block(`## Force run ${TODAY}`, null))
+  setPlan(staleText)
+  checkPlan(staleText, opts(staleDir))
+  const snapFile = snapshotFile(staleDir, taskDir)
+  const snap = JSON.parse(readFileSync(snapFile, 'utf8'))
+  delete snap.critiqueSeen
+  writeFileSync(snapFile, JSON.stringify(snap))
+  const stale = checkPlan(staleText, opts(staleDir))
+  check('AC-3.2: a block there at the first look of the field (earlier snapshot, migrated) — a warning, not a problem', !rulesOf(stale).includes('force-no-critique') && rulesOf(stale, 'warnings').includes('force-no-critique'), JSON.stringify(stale))
+  const fresh = checkPlan(planText(block(`## Force run ${TODAY}`, null) + block(`## Force run ${TODAY} (second)`, null)), opts(staleDir))
+  check('AC-3.2: a block opened after that first look without the field — still a problem', fresh.problems.some((f) => f.rule === 'force-no-critique' && /second/.test(f.block ?? '')), JSON.stringify(fresh.problems))
+
+  // AC-3.2: agent-guard denies stage-implement through agent-guard/plan-problems
+  const spawn = (stage = 1) => runHook('agent-guard.mjs', { cwd: app, tool_name: 'Agent', tool_input: { subagent_type: 'stage-pipeline:stage-implement', prompt: `Ticket P-3, stage ${stage}, mode implement` } })
+  setPlan('# P-3: task\nBranch: `P-3/feat/x`\n\n## Stages\n\n### Stage 9: other  [status: todo]  logic-only\nAcceptance criteria:\n')
+  spawn(9)
+  setPlan(planText(block(`## Force run ${TODAY}`, null)))
+  const denied = spawn()
+  check('AC-3.2: agent-guard denies stage-implement for a new block without `Plan critique:`, the rule named', denied.decision === 'deny' && /force-no-critique|Plan critique:/.test(denied.text), JSON.stringify(denied))
+  setPlan(planText(block(`## Force run ${TODAY}`, 'Plan critique: not run — fixture')))
+  check('AC-3.2: with the field the spawn is allowed', spawn().decision === 'allow', spawn().text)
   rmSync(root, { recursive: true, force: true })
 }
 

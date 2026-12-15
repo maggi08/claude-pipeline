@@ -47,6 +47,8 @@ Assumptions:
 
 `node ${CLAUDE_PLUGIN_ROOT}/scripts/force-queue.mjs add <repo> <TICKET>`
 
+Before `add`, run `node ${CLAUDE_PLUGIN_ROOT}/scripts/plan-check.mjs <STAGES.md>` on the written block and fix what it names (a missing `Plan critique:` or `Publication:` field, for one): the night run starts headless, with nobody to answer a `plan-check` denial at the `stage-implement` spawn.
+
 `add` takes only a task whose Force block is open and confirmed; the queue then runs it headless (`force-queue.mjs run`, README "Night queue").
 
 **A task whose earlier force run is closed.** When the `## Status:` line says an earlier force run is completed (`force run <date> completed (with blockers)`, or the same in the task language), rewrite it to the open form together with the new block: `force run <date> not completed` in the task language (the forms the hooks read are `STATUS_FORCE_CLOSED` and `NOT_CLOSED` in `scripts/markers.mjs`). The hooks read a closed status line as a closed run whatever the new block says, and `add` refuses the task until the line is open. The same holds for a plain second `/stage-force` run of the task.
@@ -67,3 +69,17 @@ Next to the auth probe, once: `node ${CLAUDE_PLUGIN_ROOT}/scripts/publish.mjs --
 - an interview answer "no PR": `Publication: off — interview answer`; it wins over the config for this run.
 
 The question is asked here, not at the end of the run: a call under `ask` at the end would wait for a user who is not there (and in `claude -p` there is nobody to answer).
+
+## 8. The plan critic (once per task, before the batch)
+
+Runs after the probe pass and before the batch is written, in every force run, `--interview-only` included. It looks for what in the plan will end the run in a blocker or ship a wrong result: a premise the code contradicts, a criterion that locks in a defect, a missing state, a stage that needs a later stage, a prerequisite no plan line provides, a budget with a small margin.
+
+- **Off.** `- plan_critic: off` in the `## Models` section of `pipeline.config.md` skips the run and the `Plan critique:` field. No key: on. Only the word `off` turns it off; any other value leaves it on.
+- **The call.** The `plan-critic` agent (`subagent_type: "stage-pipeline:plan-critic"`) with `model: <review_model>` and `effort: <review_effort>`; when the STAGES.md header has `Critic model: fable` (`/stage-plan <TICKET> fable`) — `model: "fable"` and `effort: "high"` (agent-guard denies another call, rule `agent-guard/plan-critic-model` or `agent-guard/plan-critic-effort`). Fable is refused by its limit: change the line to `Critic model: opus`, run the critic once on it and write `— opus (fable: limit)` in the field. The prompt carries the ticket, the path of STAGES.md, the report path `<task_dir>/<TICKET>/checks/plan-critic.md`, the repo root and the task's `Language:` line. In a headless session it runs in the foreground.
+- **Once.** A second force run of the task does not run it again: the field names the report that is there. Exception: stages were added to the plan after the report was written (the report's date against the journal of the added stages) — then one more run, over the whole plan, writing the same file.
+- **What the findings become.** Read the report. Every finding of severity critical or major is either a batch question (with your recommendation and the fallback, section 3) or an assumption of the block with `Rollback:` and `Basis:` (the finding's evidence). Minor findings stay in the report: they are not asked and not copied into the block.
+- **The field.** `Plan critique: checks/plan-critic.md — <model>` once the report is there. A critic that could not run (a spending limit, a refusal, no agent in this install) does not stop the task: `Plan critique: not run — <the reason>`. `plan-check` denies a new block with no field, with a field that names a report that does not exist, or with `not run` and no reason (rule `force-no-critique`; a block opened before the release only gets a warning). The field stands before `Confirmed:`.
+
+## 9. Dependent questions
+
+Before sending the batch, sort the selected questions by dependencies. For a question whose reasonable options are determined by the answer to a neighboring question of the same batch, the answer will come back incompatible with that neighbor, and in force there is nowhere to ask again: the collection point is single. Such a question is either folded into the parent with a condition ("if A — then B1 or B2?"), or goes as a **conditional assumption** ("I accept B=X when A=Y, B=Z when A=W") into the Force run block. Only questions that can be answered independently of each other stay in the batch.

@@ -1,6 +1,6 @@
 # Stage Force — precedents and measurements
 
-Incidents and rationale that justify rules of `SKILL.md`, moved here to keep it within its size budget; the rules themselves stay in `SKILL.md`.
+Incidents and rationale that justify rules of `SKILL.md`, moved here to keep it within its size budget; the rules themselves stay in `SKILL.md` (a rule's condition is there too).
 
 ## Intro (the opening paragraph)
 
@@ -13,6 +13,8 @@ The batch is the only collection point for the whole run, and a missed category 
 In force mode the user answers once for the whole task: a question without a recommendation shifts onto them work you can do by reading the code and the source.
 
 ### A free-form answer that reads two ways
+
+Rule: A free-form answer that reads two ways with different implementations or narrows the scope against the ticket gets a clarifying question right away, with these readings as options (a narrowing — with a quote from the ticket). An unambiguous one — an echo in the start message ("I understood "the current branch" as "a branch off `dev`""), without a question.
 
 "Bring the button back in the webview" meant "do not touch master", and "the current branch" meant a branch off release instead of dev (Step 1, the answers to the batch).
 

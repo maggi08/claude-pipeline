@@ -12,9 +12,31 @@
       "legitimate": [
         "whole-branch pro-review on opus — passes",
         "delta pro-review on opus — passes",
-        "stage pro-review that only mentions the delta of the stage — no model required"
+        "stage pro-review that only mentions the delta of the stage — no model required",
+        "AC-2.1: whole-branch pro-review on opus with effort xhigh — passes"
       ],
       "head": "whole-branch pro-review runs on review_model"
+    },
+    "agent-guard/review-effort": {
+      "incident": [
+        "AC-2.1: whole-branch pro-review on opus without effort — denied as review-effort, names review_effort and the repeat",
+        "AC-2.1: whole-branch pro-review on opus with effort high — denied as review-effort",
+        "AC-2.2: delta pro-review on opus without effort — denied as review-effort",
+        "AC-2.2: fresh pass on opus without effort — denied as review-effort",
+        "AC-2.3: security_model: opus — security-review on opus without effort — denied as review-effort",
+        "AC-2.4: review_effort with a typo reads as the default xhigh, not as off — a call without effort is denied"
+      ],
+      "legitimate": [
+        "AC-2.1: whole-branch pro-review on opus with effort xhigh — passes",
+        "AC-2.1: whole-branch pro-review on opus with effort max — passes (above the required level)",
+        "AC-2.2: delta pro-review on opus with effort xhigh — passes",
+        "AC-2.2: fresh pass on opus with effort xhigh — passes",
+        "AC-2.2: stage-mode pro-review without model and without effort — passes",
+        "AC-2.3: no security_model — security-review without effort passes",
+        "AC-2.4: review_effort: high — whole-branch on opus with effort high passes",
+        "AC-2.1: whole-branch pro-review on opus with effort max — passes (above the required level)"
+      ],
+      "head": "must also carry effort"
     },
     "agent-guard/stage-review-model": {
       "incident": [
@@ -23,7 +45,9 @@
         "stage pro-review on opus with a lookalike -fix1-fresh report — denied",
         "stage pro-review on opus with a lookalike -fresh.md.bak report — denied",
         "stage pro-review fresh pass on haiku (review_model opus) — denied, held to review_model",
-        "stage pro-review fresh pass on sonnet (review_model opus) — denied, held to review_model"
+        "stage pro-review fresh pass on sonnet (review_model opus) — denied, held to review_model",
+        "S-1: fresh pass without model and effort — denied (the agent is on sonnet), the model named",
+        "S-1: fresh pass without model at effort xhigh — denied"
       ],
       "legitimate": [
         "stage pro-review on opus with a -fresh report named — passes",
@@ -69,15 +93,40 @@
         "general-purpose security review — denied, the security-review agent named",
         "general-purpose agent following the ds-parity skill — denied, the ds-parity agent named",
         "one general-purpose call for both checks — denied, split into two agents",
+        "S-3: a general-purpose agent doing the plan critique by its description — denied, the plan-critic agent named",
         "S-1: a general-purpose spelling `General_Purpose` — security review denied"
       ],
       "legitimate": [
         "the security-review agent itself — passes",
         "a general-purpose probe that names no check — passes",
+        "S-3: a general-purpose call that only mentions the plan in passing — passes",
         "a general-purpose probe of the account security page — passes",
         "a general-purpose probe of the security tab with a password form — passes"
       ],
       "head": "If the prompt also asks for other checks"
+    },
+    "agent-guard/plan-critic-model": {
+      "incident": [
+        "AC-3.3: plan-critic without model — denied (the agent is on sonnet), the model named",
+        "AC-3.3: plan-critic on sonnet with effort xhigh — denied",
+        "AC-4.2: `Critic model: fable` in the header — the critic on opus is denied, the line named"
+      ],
+      "legitimate": [
+        "AC-3.3: plan-critic on opus with effort xhigh — passes",
+        "AC-3.3: review_model: sonnet — plan-critic on sonnet with effort xhigh passes",
+        "AC-4.2: `Critic model: fable` — the critic on fable with effort high passes"
+      ],
+      "head": "stage-pipeline: the model of the plan critic is "
+    },
+    "agent-guard/plan-critic-effort": {
+      "incident": [
+        "AC-3.3: plan-critic on opus without effort — denied as review-effort",
+        "AC-3.3: plan-critic on opus with effort high — denied"
+      ],
+      "legitimate": [
+        "AC-3.3: plan-critic on opus with effort max — passes"
+      ],
+      "head": "the plan critic carries review_effort"
     },
     "agent-guard/no-confirmed": {
       "incident": [
@@ -300,10 +349,12 @@
     },
     "agent-guard/plan-problems": {
       "incident": [
-        "agent-guard: stage-implement for a stage with plan-check problems — denied, both named"
+        "agent-guard: stage-implement for a stage with plan-check problems — denied, both named",
+        "AC-3.2: agent-guard denies stage-implement for a new block without `Plan critique:`, the rule named"
       ],
       "legitimate": [
-        "plan-check O-1 legitimate: a running confirmed block already in STAGES.md before the first hook call"
+        "plan-check O-1 legitimate: a running confirmed block already in STAGES.md before the first hook call",
+        "AC-3.2: with the field the spawn is allowed"
       ],
       "head": "plan-check finds"
     },

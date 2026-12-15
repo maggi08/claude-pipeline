@@ -17,6 +17,7 @@ Decide the task language first (Step 4, `${CLAUDE_PLUGIN_ROOT}/references/langua
 
 - Figma URL of the task's file/page.
 - Ticket and description.
+- Optional word `fable` (`/stage-plan <TICKET> fable`) — a big or risky task: write `Critic model: fable` into the STAGES.md header (Step 4), and the plan critic of `/stage-force` runs on Fable for this task. Only on the user's word; without it write no line (the critic runs on `review_model`).
 - `<task_dir>/<TICKET>/FEATURE-MAP.md` — if missing, run /feature-checker first.
 - `<task_dir>/<TICKET>/PRODUCT-HANDOFF.md` — when present: what the product side hands over (spec: `${CLAUDE_PLUGIN_ROOT}/references/product-handoff.md`). Optional; without it everything below works as before.
 
@@ -103,6 +104,7 @@ Save to `<task_dir>/<TICKET>/STAGES.md`. The language of the task is chosen by t
 Figma: <url>  Branch: `<branch>`  Contexts: desktop | adaptive | webview
 Language: <en | ru>
 Input: <stated in chat — user <date>>   (optional: only when the first step asked the question)
+Critic model: fable   (optional: only when the user said `fable`)
 Updated: <date>
 
 ## Status: stage N of M — <short phrase on what is happening>
@@ -143,9 +145,9 @@ Pipeline:
 - [ ] full-checks: `lint`, `type_check` (against baseline), `test`, `build` from the config — in full, once, on HEAD, via `run-check.mjs` (`${CLAUDE_PLUGIN_ROOT}/references/heavy-checks.md`); at the stages they ran on the diff
 - [ ] ci-gates: the CI gates from the config ("CI gates" table or `e2e`/`smoke` in Commands) — `node ${CLAUDE_PLUGIN_ROOT}/scripts/ci-gates.mjs --run` on HEAD after the last fix; red is a fix-loop finding, cannot run locally — a blocker. If the config has no gates, do not add the item
 - [ ] floor-guard: `node ${CLAUDE_PLUGIN_ROOT}/scripts/floor-guard.mjs --base origin/<main_branch>` — not a single muted checker, weakened test or stub across the whole branch; `floor-ok` exceptions go to "Awaiting user confirmation"
-- [ ] pro-review whole-branch (the `pro-review` agent in whole-branch mode on `review_model`, `opus` by default, via the `model` parameter — the selection rule is in `/stage-check`, Step 3.3; the whole branch from the merge-base with `origin/<main_branch>` — the PR target, e.g. `dev`; with a fresh eye it catches what the per-stage `--stage` cannot see — duplicates between stages, the blast radius of shared modules, a broken committed HEAD)
+- [ ] pro-review whole-branch (the `pro-review` agent in whole-branch mode on `review_model`, `opus` by default, via `model` and `effort: <review_effort>` (`xhigh` by default) — the selection rule is in `/stage-check`, Step 3.3; the whole branch from the merge-base with `origin/<main_branch>` — the PR target, e.g. `dev`; with a fresh eye it catches what the per-stage `--stage` cannot see — duplicates between stages, the blast radius of shared modules, a broken committed HEAD)
 - [ ] devtools-verify: shared-radius — screens of changed shared modules that lie outside any stage go to devtools-verify — `node ${CLAUDE_PLUGIN_ROOT}/scripts/verify-map.mjs --radius <changed shared files>` lists their importers' routes and mapped features, the checker drives each feature's primary path (`/stage-check`, Step 3.2). Skip the item when no stage touched a module imported from outside its own area
-- [ ] security-review: the `security-review` agent (with `model: <security_model>` when the config sets it; without the key it stays on the agent's own model) on the whole branch against `origin/<main_branch>`, report `checks/security-review-branch.md`
+- [ ] security-review: the `security-review` agent (with `model: <security_model>` and `effort: <review_effort>` when the config sets the model; without the key it stays on the agent's own model) on the whole branch against `origin/<main_branch>`, report `checks/security-review-branch.md`
 - [ ] team-review: `<skill>` from the config's `team_review` (`## Final checks`; add the line only if the config has `team_review`, one line per skill) — the repo-local review skill on the whole branch, report `checks/<skill>-branch.md`
 - [ ] other-repos (only a task that spans several repos AND has a `## Backend` section, in this config or a sibling's it names — the test of `receipts.mjs`; the repo and the sibling repos of the config that carry the task branch — `taskRepos`, `scripts/plan-check.mjs`): repeat the lines pro-review whole-branch, security-review, floor-guard, dead-code and deps-audit for each other repo, with that repo's root and its base (the nearest integration ref, `integrationBase`); reports `checks/<checker>-branch-<repo>.md` (`<repo>` — the directory name; the main repo's keep `-branch.md`). task-converge stays one line for the task and gets the roots of all repos
 - [ ] metrics-guard (only if the config has `bundle_size`: a run on HEAD vs `checks/metrics-baseline.txt`)

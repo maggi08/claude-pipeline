@@ -31,6 +31,7 @@ The markers that scripts and hooks read from STAGES.md, `checks/`, the Force run
 | Header, words after a branch name | `from`, `off`, `cut from`, `branched`, `rebased onto`, `base`, `merged` | `от`, `из`, `срезана`, `отведена`, `пересажена`, `база`, `влита` |
 | Header | `Contexts:`, `Updated:` | `Контексты:`, `Обновлено:` |
 | Header, optional line | `Input: stated in chat — user <date>` | `Вход: задана в чате — пользователь <дата>` |
+| Header, optional line (the model of the plan critic for this task, `/stage-plan <TICKET> fable`) | `Critic model: fable` | `Модель критика: fable` |
 | Status heading | `## Status: stage N of M — …` | `## Статус: этап N из M — …` |
 | Status line, force run closed / open | `force run … completed` / `not completed` | `force-прогон … завершён` / `не завершён` |
 | Section | `## Journal` | `## Журнал` |
@@ -72,6 +73,7 @@ The markers that scripts and hooks read from STAGES.md, `checks/`, the Force run
 | Force block field | `Blockers:` | `Блокеры:` |
 | Force block field, new (written by the orchestrator at the interview) | `Stage dependencies:` | `Зависимости этапов:` |
 | Force block field, new (written by the orchestrator at the interview from `publish.mjs --check`: the mode of this run and the result of the check, `pr — …`, `push — …`, `off — <why>`) | `Publication:` | `Публикация:` |
+| Force block field, new (written by the orchestrator at the interview, before `Confirmed:`: the plan critic's report and its model, or why it did not run; not needed with `plan_critic: off`) | `Plan critique: checks/plan-critic.md — <model>` / `Plan critique: not run — <reason>` | `Критика плана: checks/plan-critic.md — <модель>` / `Критика плана: не запускался — <причина>` |
 | Force block field, new: the 12 interview categories, each with its status (Clear / Partially / Not covered) | `Taxonomy:` | `Таксономия:` |
 | Force block field, new (from the interview probe) | `Checked before start: <fact> — <evidence>` | `Проверено до старта: <факт> — <чем подтверждено>` |
 | Force block field, new (from the interview probe) | `Not proven:` | `Не доказано:` |

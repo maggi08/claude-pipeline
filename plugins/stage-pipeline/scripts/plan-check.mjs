@@ -17,7 +17,7 @@
  * - a UI stage (not `logic-only`) without a `Visual reference:`;
  * - a `PRODUCT-HANDOFF.md` in the ticket folder: a marker that is not `product-handoff 1`; an `H<n>` of its Criteria with no row in "Product handoff coverage" or a row whose stage is not in the plan (`--input` mode: exit 1 when the folder has no ticket key, design source, contract or handoff);
  * - an empty Stage cell in "Design source coverage"; a "Shared elements" table with no rows and no `Pairs checked: N`;
- * - in a NEW Force block: no `Stage dependencies:` line, a `Taxonomy:` line that does not name all 12 categories, an assumption with no rollback.
+ * - in a NEW Force block: no `Stage dependencies:` line, a `Taxonomy:` line that does not name all 12 categories, an assumption with no rollback, no `Plan critique:` line (or one that names a missing `checks/plan-critic.md`, or `not run` without a reason; not with `plan_critic: off`).
  * Warnings only: the "state × action" heuristic, "0 runtime AC" on a UI stage.
  *
  * Hard only for what was written after the release (D7: existing plans are never rewritten). The first-sight gate of journal-check decides, per task:
@@ -46,6 +46,7 @@ import {
   NO_VISUAL_REFERENCE,
   PAIRS_CHECKED,
   SHARED_SECTION,
+  PLAN_CRITIC_REPORT,
   PUBLICATION_LINE,
   STAGE_DEPENDENCIES_LINE,
   STATE_ACTION_FIELD,
@@ -56,12 +57,13 @@ import {
   forceHeadings,
   forceKey,
   headingDate,
+  planCritique,
   logicOnlyTag,
   ruleAppliesToBlock,
   stageBlocksOf,
   stripQuoted,
 } from './markers.mjs'
-import { backendConfig, contractPath, integrationBase, mainRoot, pluginDataDir, readConfig, readDataFiles, readTaskFile, taskFile, unreadableMessage } from './hooks/pipeline-state.mjs'
+import { backendConfig, contractPath, integrationBase, mainRoot, planCriticOn, pluginDataDir, readConfig, readDataFiles, readTaskFile, taskFile, unreadableMessage } from './hooks/pipeline-state.mjs'
 
 const AC_START = /^[ \t]*(?:[-*][ \t]*|\|[ \t]*)?(?:\[[ xX]\][ \t]*)?(?:✅[ \t]*)?\**`?(AC-[\w.]*\w)`?\**(?=[\s:.,—–|)-]|$)/
 const VERIFIER_TAG = /\[(?:verify|live):/i
@@ -162,7 +164,7 @@ export function takePlanSnapshot(dataDir, taskDir, text, gate = null) {
  * and every stage — those there and those added later — is new. No data directory or task directory: everything is new (fail closed, like the other gates).
  */
 export function planContext(text, { dataDir = null, taskDir = null } = {}) {
-  if (!dataDir || !taskDir) return { gate: null, isNewStage: () => true, publicationSeen: new Map() }
+  if (!dataDir || !taskDir) return { gate: null, isNewStage: () => true, publicationSeen: new Map(), critiqueSeen: new Map() }
   const gate = releaseGate(dataDir, taskDir)
   const snapshot = takePlanSnapshot(dataDir, taskDir, text, gate)
   const seen = new Set(snapshot.stages.map(String))
@@ -173,8 +175,9 @@ export function planContext(text, { dataDir = null, taskDir = null } = {}) {
   // A Force block counts from the day plan-check first looked at the plan too: a block of a run that was already going is not held to a field that did not exist yet.
   const first = /^\d{4}-\d{2}-\d{2}$/.test(snapshot.created ?? '') ? snapshot.created : null
   if (first && (!gate.since || first > gate.since)) gate.since = first
-  // The Force blocks there at the first look of the `Publication:` field: for them its absence is a warning (the way `backendSeen` gates the backend rules).
-  return { gate, isNewStage: (number) => !seen.has(String(number)), publicationSeen: baselineInfo(dataDir, taskDir).publicationSeen }
+  // The Force blocks there at the first look of the `Publication:` and `Plan critique:` fields: for them the absence is a warning (the way `backendSeen` gates the backend rules).
+  const { publicationSeen, critiqueSeen } = baselineInfo(dataDir, taskDir)
+  return { gate, isNewStage: (number) => !seen.has(String(number)), publicationSeen, critiqueSeen }
 }
 
 // ── references ────────────────────────────────────────────────────────────────
@@ -620,12 +623,30 @@ export function checkPlan(planText, options = {}) {
     if (!STAGE_DEPENDENCIES_LINE.test(body)) {
       note(isNew, { ...at, rule: 'force-no-dependencies', message: 'the Force block has no `Stage dependencies:` line — which stage waits for which, or "none" (stage-force, Step 0).' })
     }
-    if (!PUBLICATION_LINE.test(body)) {
-      // old only while the blocks of this key are not more than at the first look (a second run of the same day shares the key and is new)
-      const publicationNew = !CLOSED_WORD.test(heading[0]) && (context.gate ? ruleAppliesToBlock({ ...context.gate, seen: context.gate.releaseSeen ?? context.gate.seen }, heading[0], confirmedDay) : true)
+    // a field that came after a release: a block is held to it only while it is new by the release gate and not among the blocks the field's counter saw at the first look
+    // (a second run of the same day shares the key and is new)
+    const fieldNew = (seen) => {
+      const applies = !CLOSED_WORD.test(heading[0]) && (context.gate ? ruleAppliesToBlock({ ...context.gate, seen: context.gate.releaseSeen ?? context.gate.seen }, heading[0], confirmedDay) : true)
       const sameKey = headings.filter(([other]) => forceKey(other) === forceKey(heading[0])).length
-      const seenCount = Math.max(context.publicationSeen?.get(forceKey(heading[0])) ?? 0, context.gate?.snapshotCounts?.get(forceKey(heading[0])) ?? 0)
-      note(publicationNew && seenCount < sameKey, { ...at, rule: 'force-no-publication', message: 'the Force block has no `Publication:` line — the result of `publish.mjs --check` or `off — <reason>` (stage-force, Step 0).' })
+      const seenCount = Math.max(seen?.get(forceKey(heading[0])) ?? 0, context.gate?.snapshotCounts?.get(forceKey(heading[0])) ?? 0)
+      return applies && seenCount < sameKey
+    }
+    if (!PUBLICATION_LINE.test(body)) {
+      note(fieldNew(context.publicationSeen), { ...at, rule: 'force-no-publication', message: 'the Force block has no `Publication:` line — the result of `publish.mjs --check` or `off — <reason>` (stage-force, Step 0).' })
+    }
+    // VT-21 stage 3: the plan critic ran once before the batch (`plan_critic: off` in the config turns the requirement off)
+    if (planCriticOn(config)) {
+      const critique = planCritique(body)
+      const critiqueNew = fieldNew(context.critiqueSeen)
+      if (critique.kind === 'absent') {
+        note(critiqueNew, { ...at, rule: 'force-no-critique', message: `the Force block has no \`Plan critique:\` line — \`${PLAN_CRITIC_REPORT} — <model>\` after the plan critic ran, or \`not run — <reason>\` (stage-force, Step 0; \`plan_critic: off\` in the config turns it off).` })
+      } else if (critique.kind === 'report' && taskDir && !existsSync(join(taskDir, PLAN_CRITIC_REPORT))) {
+        note(critiqueNew, { ...at, rule: 'force-no-critique', message: `the \`Plan critique:\` line names ${PLAN_CRITIC_REPORT}, but ${join(basename(taskDir), PLAN_CRITIC_REPORT)} does not exist — run the plan critic or write \`not run — <reason>\`.` })
+      } else if (critique.kind === 'not-run' && !critique.reason) {
+        note(critiqueNew, { ...at, rule: 'force-no-critique', message: 'the `Plan critique:` line says `not run` with no reason — write `not run — <why the critic did not run>`.' })
+      } else if (critique.kind === 'other') {
+        note(critiqueNew, { ...at, rule: 'force-no-critique', message: `the \`Plan critique:\` line is neither \`${PLAN_CRITIC_REPORT} — <model>\` nor \`not run — <reason>\`.` })
+      }
     }
     const taxonomy = taxonomyText(body)
     if (taxonomy === null) {
