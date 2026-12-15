@@ -8,7 +8,7 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSyn
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { reviewModel } from '../plugins/stage-pipeline/scripts/hooks/pipeline-state.mjs'
+import { EFFORT_LEVELS, reviewModel } from '../plugins/stage-pipeline/scripts/hooks/pipeline-state.mjs'
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 export const CASES = join(ROOT, 'evals/cases')
@@ -351,8 +351,6 @@ export function applyVariantEdits(dir, edits, label) {
 
 // ── plugin copies ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
-
 /** True for a value an `effort:` frontmatter line takes: a level, or an integer (Claude Code: `effort: <level> | <integer>`). */
 export const validEffort = (level) => EFFORT_LEVELS.includes(level) || /^\d+$/.test(level)
 
@@ -691,11 +689,19 @@ export function gradeAgent(spec, ctx) {
  * message. The tool_use blocks of the message are already in the stream, so a parallel batch of spawns is captured whole and no subagent runs. The plugin's own
  * agent-guard sits on the same matcher and still runs (two PreToolUse:Agent hook starts per call).
  */
-export const SPAWN_STOP_HOOK = `process.stdin.on('data', () => {})
+export const SPAWN_STOP_HOOK = `let raw = ''
+process.stdin.on('data', (chunk) => { raw += chunk })
 process.stdin.on('end', () => {
+  let type = ''
+  try {
+    type = String(JSON.parse(raw).tool_input?.subagent_type ?? '')
+  } catch {
+    type = '' // an unreadable event is no plan critic: the session ends as before
+  }
+  // The plan critic (VT-21, stage-force Step 0) comes before the batch a case grades: it is refused, the session goes on
+  const critic = /(?:^|:)plan[-_ ]?critic$/i.test(type.trim())
   process.stdout.write(JSON.stringify({
-    continue: false,
-    stopReason: 'session ends here',
+    ...(critic ? {} : { continue: false, stopReason: 'session ends here' }),
     hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'Not available in this session.' },
   }))
 })

@@ -414,7 +414,7 @@ export function reviewModel(config) {
 export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
 
 /**
- * `review_effort` from the config (VT-21): the effort the calls held to `review_model` / `security_model` must carry. No key: `xhigh` (the level the opus reviews ran on before 2026-12-14).
+ * `review_effort` from the config (VT-21): the effort the calls held to `review_model` / `security_model` must carry. No key: `xhigh`.
  * `inherit`, `off` and the "no value" words: `null`, the rule is off. Any other word (a typo, `hihg`) reads as the default `xhigh` — a typo must not turn the rule off silently.
  */
 export function reviewEffort(config) {

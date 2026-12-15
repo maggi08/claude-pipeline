@@ -239,8 +239,6 @@ const forceField = (names) => new RegExp(`^[ \\t]*(?:[-*][ \\t]*)?\\**(?:${names
 export const STAGE_DEPENDENCIES_LINE = forceField('Stage dependencies|Зависимости этапов')
 /** The `Publication:` line (VT-22): the mode of this run's publication and the result of `publish.mjs --check`, written at the interview. */
 export const PUBLICATION_LINE = forceField('Publication|Публикация')
-/** The `Plan critique:` line (VT-21 stage 3): `checks/plan-critic.md — <model>` or `not run — <reason>`, written at the interview before `Confirmed:`. */
-export const PLAN_CRITIQUE_LINE = forceField('Plan critique|Критика плана')
 /** The report file the `Plan critique:` field names, relative to the task's folder. */
 export const PLAN_CRITIC_REPORT = 'checks/plan-critic.md'
 /**
@@ -252,7 +250,7 @@ export function planCritique(blockText) {
   if (value === undefined) return { kind: 'absent' }
   const text = value.replace(/[`*]/g, '').trim()
   if (text.includes(PLAN_CRITIC_REPORT)) return { kind: 'report', model: text.split(PLAN_CRITIC_REPORT)[1].replace(/^[\s—–:-]+/, '').trim() }
-  const notRun = text.match(/^(?:not[ \t]+run|не[ \t]+запускался)[ \t]*(?:[—–:-]+[ \t]*)?(.*)$/i)
+  const notRun = text.match(/^(?:not[ \t]+run|не[ \t]+запускал(?:ся|ась|ось))[ \t]*(?:[—–:-]+[ \t]*)?(.*)$/i)
   if (notRun) {
     const reason = notRun[1].trim()
     return { kind: 'not-run', reason: NO_VALUE.test(reason) ? '' : reason }

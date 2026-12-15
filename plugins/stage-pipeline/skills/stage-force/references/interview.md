@@ -47,6 +47,8 @@ Assumptions:
 
 `node ${CLAUDE_PLUGIN_ROOT}/scripts/force-queue.mjs add <repo> <TICKET>`
 
+Before `add`, run `node ${CLAUDE_PLUGIN_ROOT}/scripts/plan-check.mjs <STAGES.md>` on the written block and fix what it names (a missing `Plan critique:` or `Publication:` field, for one): the night run starts headless, with nobody to answer a `plan-check` denial at the `stage-implement` spawn.
+
 `add` takes only a task whose Force block is open and confirmed; the queue then runs it headless (`force-queue.mjs run`, README "Night queue").
 
 **A task whose earlier force run is closed.** When the `## Status:` line says an earlier force run is completed (`force run <date> completed (with blockers)`, or the same in the task language), rewrite it to the open form together with the new block: `force run <date> not completed` in the task language (the forms the hooks read are `STATUS_FORCE_CLOSED` and `NOT_CLOSED` in `scripts/markers.mjs`). The hooks read a closed status line as a closed run whatever the new block says, and `add` refuses the task until the line is open. The same holds for a plain second `/stage-force` run of the task.

@@ -1,6 +1,6 @@
 # Stage Force — precedents and measurements
 
-Incidents and rationale that justify rules of `SKILL.md`, moved here to keep it within its size budget; the rules themselves stay in `SKILL.md`.
+Incidents and rationale that justify rules of `SKILL.md`, moved here to keep it within its size budget; the rules themselves stay in `SKILL.md` (a rule's condition is there too).
 
 ## Intro (the opening paragraph)
 
