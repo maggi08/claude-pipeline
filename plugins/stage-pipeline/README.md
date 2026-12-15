@@ -25,14 +25,14 @@ The plan gets the line `Critic model: fable`, and `/stage-force` runs the critic
 **A run overnight.** It waits for the 5-hour limit to reset and goes on by itself. A chat session cannot do that: it stays stopped until you write to it. So the night run is started from a terminal, not from the chat.
 
 1. In Claude Code: `/stage-force KC-1 --interview-only`. Answer the questions; nothing is started yet. Skip this step when a force run of the task already started and stopped on the limit: its answers are in the plan.
-2. In the project's folder, leave the task branch, because the night run works in its own folder next to the repo: `git switch main` (or `dev`).
+2. In the project's folder, leave the task branch, because the night run works in its own folder next to the repo: `git switch main` (or `dev`). Uncommitted edits of the task: commit them on the task branch first, the night folder does not see them.
 3. In a terminal:
 
 ```bash
 QUEUE=$(ls -d ~/.claude/plugins/cache/*/stage-pipeline/*/scripts/force-queue.mjs | sort -V | tail -1)
 node "$QUEUE" add ~/programming/my-repo KC-1     # repeat for each task
 node "$QUEUE" check                              # names everything that is missing; fix it and repeat
-nohup node "$QUEUE" run > ~/night.log 2>&1 &     # start; the terminal can be closed
+nohup node "$QUEUE" run > ~/night.log 2>&1 & disown     # start; with `disown` the terminal can be closed
 ```
 
 4. Leave the lid open and the power on.
@@ -209,7 +209,7 @@ node <plugin>/scripts/force-queue.mjs run                     # the queue, one t
 - the task worktree (`<repo>-<ticket>`, made by `add`) has what a fresh checkout lacks: the dependencies installed and the `.env*` files in place. Nothing is installed or copied for you; `check` names, per task, `node_modules`, the `.env*` files of the main copy's root and the main copy's `.claude/pipeline.config.local.md` when the worktree lacks them;
 - a repo whose `.claude/pipeline.config.md` is committed with a relative `task_path`: the hooks of a session in the worktree look for the task in the worktree's own folder and find nothing, so the commit and journal guards would be silent. `add` and `check` refuse such a task and print the fix: create `<worktree>/.claude/pipeline.config.local.md` with `- task_path: <the absolute task folder of the main copy>`;
 - the login is done in the `stage-pipeline-chrome` persistent profile (an `--isolated` login dies with the session), the Figma desktop app is open with the file, and the dev server is up. Otherwise the checks that need them are deferred as `[live: user-side — …]` at the interview, not made at night;
-- the machine stays on with the lid open (`caffeinate -i` stops idle sleep, not lid-close sleep) and the queue is started under `tmux` or `nohup` (closing a terminal sends SIGHUP to `run`).
+- the machine stays on with the lid open (`caffeinate -i` stops idle sleep, not lid-close sleep) and the queue is started under `tmux`, or with `nohup … & disown` (closing a terminal sends SIGHUP to `run`, and `nohup` alone does not stop it: Node resets the signal at start).
 
 Run `check` first: it fetches each task branch (`git fetch origin <branch>`) and says, for every queued task, whether the repo, the task folder, the interview, the branch on origin, the worktree and `claude` are in place.
 

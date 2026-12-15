@@ -1017,6 +1017,10 @@ git(app, 'checkout', '-q', 'T-7/feat/g')
 git(app, 'branch', '-qD', 'elsewhere')
 withCriticLine('**Модель критика:** `fable`')
 check('AC-4.2: the Russian form of the line — held to fable', agentHook('stage-pipeline:plan-critic', criticPrompt, 'fable', 'high') === 'allow' && agentHook('stage-pipeline:plan-critic', criticPrompt, 'opus', 'xhigh') === 'deny')
+withCriticLine('Язык: ru  Модель критика: fable')
+check('AC-4.2: the line after two spaces, next to another field — held to fable', agentHook('stage-pipeline:plan-critic', criticPrompt, 'fable', 'high') === 'allow' && agentHook('stage-pipeline:plan-critic', criticPrompt, 'opus', 'xhigh') === 'deny')
+withCriticLine('Language: en · Critic model: fable')
+check('AC-4.2: the line after `·` — held to fable', agentHook('stage-pipeline:plan-critic', criticPrompt, 'fable', 'high') === 'allow')
 withCriticLine('Critic model: fabel')
 check('AC-4.2: an unknown model in the line — review_model as before', agentHook('stage-pipeline:plan-critic', criticPrompt, 'opus', 'xhigh') === 'allow')
 write(app, { '.claude/tasks/T-7/STAGES.md': `${criticStages}\nCritic model: fable\n` })
@@ -12284,11 +12288,11 @@ if (unit('vt17s6')) {
       const mem = (availableGB, pressure) => ({ pressure, availableBytes: availableGB * GB })
       const ent = (pid, kind, extra = {}) => ({ pid, key: `k${pid}`, repo: '/r', command: 'c', kind, since: now, started: now, expectedBytes: 1.5 * GB, paused: false, ...extra })
       const verdict = (self, runningList, memory) => hq.decide({ self, waiters: [], running: runningList, memory, order: [], now, cfg: cfgD })
-      const browserRunning = ent(7001, 'browser', { expectedBytes: 0.8 * GB })
-      check('heavy-queue AC-1.12: a check waiter with only a browser running starts at warn pressure with 1.2 GB available', verdict(ent(7002, 'check'), [browserRunning], mem(1.2, 'warn')).admit === true)
-      check('heavy-queue AC-1.12: a check waiter with only a browser running starts at critical pressure', verdict(ent(7002, 'check'), [browserRunning], mem(0.3, 'critical')).admit === true)
-      check('heavy-queue AC-1.12: a check waiter with a check running follows the old rules (warn, 1.2 GB: waits; critical: waits)', verdict(ent(7002, 'check'), [ent(7003, 'check')], mem(1.2, 'warn')).admit === false && verdict(ent(7002, 'check'), [ent(7003, 'check')], mem(8, 'critical')).admit === false)
-      check('heavy-queue AC-1.12: a check running next to a browser still holds a second check back (the browser does not make the machine idle or busy)', verdict(ent(7002, 'check'), [browserRunning, ent(7003, 'check')], mem(1.2, 'warn')).admit === false)
+      const browserRunning = ent(997001, 'browser', { expectedBytes: 0.8 * GB })
+      check('heavy-queue AC-1.12: a check waiter with only a browser running starts at warn pressure with 1.2 GB available', verdict(ent(997002, 'check'), [browserRunning], mem(1.2, 'warn')).admit === true)
+      check('heavy-queue AC-1.12: a check waiter with only a browser running starts at critical pressure', verdict(ent(997002, 'check'), [browserRunning], mem(0.3, 'critical')).admit === true)
+      check('heavy-queue AC-1.12: a check waiter with a check running follows the old rules (warn, 1.2 GB: waits; critical: waits)', verdict(ent(997002, 'check'), [ent(997003, 'check')], mem(1.2, 'warn')).admit === false && verdict(ent(997002, 'check'), [ent(997003, 'check')], mem(8, 'critical')).admit === false)
+      check('heavy-queue AC-1.12: a check running next to a browser still holds a second check back (the browser does not make the machine idle or busy)', verdict(ent(997002, 'check'), [browserRunning, ent(997003, 'check')], mem(1.2, 'warn')).admit === false)
       check('heavy-queue AC-1.12: a browser waiter is unchanged — a running browser counts, shortage makes it wait', verdict(ent(7004, 'browser', { expectedBytes: 0.8 * GB }), [browserRunning], mem(1.2, 'warn')).admit === false && verdict(ent(7004, 'browser', { expectedBytes: 0.8 * GB }), [], mem(1.2, 'warn')).admit === true)
     }
 
@@ -13042,15 +13046,15 @@ if (unit('vt17f2')) {
     check('processes: identitiesOf gives the identity string identityOf gives and leaves a gone PID out', ids?.get(process.pid) === proc.identityOf(process.pid) && !ids.has(deadPid))
 
     // ── finding 2 (and 8): the D9 layout — the session works in the main tree, run-check runs in the task's worktree
-    const SESSION = 7001
+    const SESSION = 997001
     const CHROME = 'Google Chrome --user-data-dir=/tmp/puppeteer_dev_chrome_profile-abc'
     const MCP = 'npm exec chrome-devtools-mcp@1.6.0 --isolated'
     const CLAUDE = '/usr/local/bin/claude --resume'
     const tableOf = (claudeArgs = CLAUDE) => new Map([
       [process.pid, row(process.pid, SESSION, 'node run-check.mjs')],
       [SESSION, row(SESSION, 1, claudeArgs)],
-      [7002, row(7002, SESSION, MCP)],
-      [7003, row(7003, 7002, CHROME, { rssKb: 400_000 })],
+      [997002, row(997002, SESSION, MCP)],
+      [997003, row(997003, 997002, CHROME, { rssKb: 400_000 })],
     ])
     const mainInfo = { key: '/m', task: false, root: '/m', ticket: null, taskDir: null }
     const worktreeInfo = { key: '/m#VT-17', task: true, root: '/m', ticket: 'VT-17', taskDir: '/m/.claude/tasks' }
@@ -13064,7 +13068,7 @@ if (unit('vt17f2')) {
     check('monitor finding 2: run-check in the worktree records the pair — the session is on the task\'s card, its load with it', recorded?.pid === SESSION && paired.task === '/m#VT-17' && paired.ticket === 'VT-17' && paired.root === '/m' && paired.load.kinds.browser.count === 1, JSON.stringify(paired))
     const stoppedPids = []
     const hit = mon.signalTaskBrowsers('/m#VT-17', 'SIGSTOP', { table: tableOf(), kill: (pid) => { stoppedPids.push(pid) }, data: dataDir, identity: () => 'x', ...seams })
-    check('monitor finding 2: the pause of the task stops the browser of the session that sits in the main tree', stoppedPids.includes(7003) && hit.includes(7003), JSON.stringify(stoppedPids))
+    check('monitor finding 2: the pause of the task stops the browser of the session that sits in the main tree', stoppedPids.includes(997003) && hit.includes(997003), JSON.stringify(stoppedPids))
     const none = mon.signalTaskBrowsers('/m', 'SIGSTOP', { table: tableOf(), kill: () => {}, data: dataDir, identity: () => 'x', ...seams })
     check('monitor finding 2: the pause of the main tree\'s key does not touch it', none.length === 0)
     hq.recordSessionTask(mainInfo, { table: tableOf(), identity })
@@ -13073,7 +13077,7 @@ if (unit('vt17f2')) {
     check('monitor finding 2: a pair of a process whose identity changed (another command line under the same PID) is dropped', sessionOf(tableOf('/usr/local/bin/claude --other')).task === null && !hq.readSessionTasks(tableOf('/usr/local/bin/claude --other')).has(SESSION))
     const gone = tableOf()
     gone.delete(SESSION)
-    check('monitor finding 2: a pair of a dead process is dropped on the next write', (() => { hq.recordSessionTask(mainInfo, { table: new Map([[process.pid, row(process.pid, 7100, 'node run-check.mjs')], [7100, row(7100, 1, '/usr/local/bin/claude')]]), identity: () => null }); return !hq.readSessionTasks(tableOf()).has(SESSION) })())
+    check('monitor finding 2: a pair of a dead process is dropped on the next write', (() => { hq.recordSessionTask(mainInfo, { table: new Map([[process.pid, row(process.pid, 997100, 'node run-check.mjs')], [997100, row(997100, 1, '/usr/local/bin/claude')]]), identity: () => null }); return !hq.readSessionTasks(tableOf()).has(SESSION) })())
 
     // the browser hook: the paused task holds the call, even when the session has its browser
     hq.recordSessionTask(worktreeInfo, { table: tableOf(), identity })

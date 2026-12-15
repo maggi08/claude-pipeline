@@ -118,7 +118,7 @@ function effortShortfall(cap = null) {
   if (EFFORT_LEVELS.indexOf(got) >= EFFORT_LEVELS.indexOf(need)) return null
   return (
     `The call must also carry effort: "${need}" (${need === required ? 'review_effort in pipeline.config.md; no key means `xhigh`' : `review_effort, \`${need}\` is enough on this model`}; the call has ${got ? `effort "${got}"` : 'no effort'}): ` +
-    'an Agent call\'s effort overrides the session\'s level, and a session on `high` would run the review on `high`. ' +
+    (need === 'xhigh' ? 'an Agent call\'s effort overrides the session\'s level, and a session on `high` would run the review on `high`. ' : 'a call without it runs on the session\'s level. ') +
     `Repeat the same call with effort: "${need}". If this Claude Code has no \`effort\` parameter on the Agent tool, set \`review_effort: off\` in pipeline.config.md.`
   )
 }
@@ -200,7 +200,7 @@ if (agent === 'plan-critic') {
     'agent-guard/plan-critic-effort',
     'stage-pipeline: the plan critic carries review_effort like the reviews on review_model (stage-force, the plan critique).',
     // Fable was measured on `high` (VT-21 stage 1); a higher level costs more and was never compared
-    want === 'fable' ? 'high' : null,
+    want.includes('fable') ? 'high' : null,
   )
 }
 
