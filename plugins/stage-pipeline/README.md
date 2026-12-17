@@ -9,10 +9,12 @@ Skills and agents come with the plugin and work in any repository; project speci
 **A task by day**, in Claude Code, in the project's folder:
 
 ```
-/feature-checker KC-1     # what already exists
-/stage-plan KC-1          # the plan; you agree with the stages
-/stage-force KC-1         # questions once, then the run goes to the end, with a PR
+/feature-checker KC-1
+/stage-plan KC-1
+/stage-force KC-1
 ```
+
+The first finds what already exists, the second writes the plan and you agree with the stages, the third asks its questions once and then goes to the end, with a PR.
 
 **A big or risky task: the plan critic on Fable.** Add one word to the plan command:
 
@@ -25,14 +27,14 @@ The plan gets the line `Critic model: fable`, and `/stage-force` runs the critic
 **A run overnight.** It waits for the 5-hour limit to reset and goes on by itself. A chat session cannot do that: it stays stopped until you write to it. So the night run is started from a terminal, not from the chat.
 
 1. In Claude Code: `/stage-force KC-1 --interview-only`. Answer the questions; nothing is started yet. Skip this step when a force run of the task already started and stopped on the limit: its answers are in the plan.
-2. In the project's folder, leave the task branch, because the night run works in its own folder next to the repo: `git switch main` (or `dev`). Uncommitted edits of the task: commit them on the task branch first, the night folder does not see them.
-3. In a terminal:
+2. In the project's folder, commit the uncommitted edits of the task on its branch: the night run works in its own folder next to the repo and does not see them. Then leave the task branch: `git switch main` (or `dev`).
+3. In a terminal, line by line. Repeat `add` for each task. `check` names everything that is missing: fix it and repeat. The last line starts the night; with `disown` the terminal can be closed.
 
 ```bash
 QUEUE=$(ls -d ~/.claude/plugins/cache/*/stage-pipeline/*/scripts/force-queue.mjs | sort -V | tail -1)
-node "$QUEUE" add ~/programming/my-repo KC-1     # repeat for each task
-node "$QUEUE" check                              # names everything that is missing; fix it and repeat
-nohup node "$QUEUE" run > ~/night.log 2>&1 & disown     # start; with `disown` the terminal can be closed
+node "$QUEUE" add ~/programming/my-repo KC-1
+node "$QUEUE" check
+nohup node "$QUEUE" run > ~/night.log 2>&1 & disown
 ```
 
 4. Leave the lid open and the power on.
@@ -67,9 +69,11 @@ So that the checkers do not ask for confirmation at every step, the plugin has a
 
 ```bash
 PERMS=$(ls -d ~/.claude/plugins/cache/*/stage-pipeline/*/scripts/permissions.mjs | sort -V | tail -1)
-node "$PERMS"           # what would be added (writes nothing)
-node "$PERMS" --apply   # append to ~/.claude/settings.json
+node "$PERMS"
+node "$PERMS" --apply
 ```
+
+The first call prints what would be added and writes nothing; `--apply` appends it to `~/.claude/settings.json`.
 
 (from a Claude Code session the path is shorter — `${CLAUDE_PLUGIN_ROOT}/scripts/permissions.mjs`; the plugin cache is versioned, so in a shell we take the latest version)
 
@@ -195,12 +199,18 @@ The interview needs you; the run does not. Collect the answers in the evening, l
 **Evening, per task.** `/stage-force <TICKET> --interview-only` runs the interview (Step 0) and writes the Force block with the `Confirmed:` line, but starts no stage and makes no commit. It ends with the command that queues the task (`<plugin>` is the plugin directory on the machine that will run the night):
 
 ```
-node <plugin>/scripts/force-queue.mjs add <repo> <TICKET>     # only a task with a confirmed interview; otherwise the reason is named. Makes the task's worktree now, so you can prepare it
-node <plugin>/scripts/force-queue.mjs list                    # the queue and the status of each task
-node <plugin>/scripts/force-queue.mjs remove <TICKET>         # only a task that was not started
-node <plugin>/scripts/force-queue.mjs check                   # before the night: every "no" is named, exit 1 on any
-node <plugin>/scripts/force-queue.mjs run                     # the queue, one task after another, in the order they were added
+node <plugin>/scripts/force-queue.mjs add <repo> <TICKET>
+node <plugin>/scripts/force-queue.mjs list
+node <plugin>/scripts/force-queue.mjs remove <TICKET>
+node <plugin>/scripts/force-queue.mjs check
+node <plugin>/scripts/force-queue.mjs run
 ```
+
+- `add` takes only a task with a confirmed interview; otherwise the reason is named. It makes the task's worktree now, so you can prepare it.
+- `list` prints the queue and the status of each task.
+- `remove` takes only a task that was not started.
+- `check` is for before the night: every "no" is named, exit 1 on any.
+- `run` goes through the queue, one task after another, in the order they were added.
 
 `run` takes `--threshold 90` (percent of the 5-hour window at which a task waits for the reset before it starts), `--margin-min 5`, `--max-sessions 3` (new sessions in a row without a newly closed stage, then the task stops), `--retries 1`. Each task runs as a headless `claude -p` force session in its own worktree next to the repo (the main copy is not touched; a task branch that is checked out in the main copy is refused: switch the main copy to another branch); the machine is kept awake with `caffeinate`. `add` and `check` make the task worktree and fetch the branch too (a clean local branch behind origin is fast-forwarded there). At the start of each task `git fetch origin <branch>` runs: a local branch behind origin with a clean worktree is fast-forwarded (`merge --ff-only`), a diverged one is refused with both SHAs, and a failed fetch (no network, no origin) is one line in the output and the run goes on with the local branch. The raw session log is created `0600`. Push and PR follow `force_publish` as in any force run: forbidden while the block is open, done after it closes.
 
