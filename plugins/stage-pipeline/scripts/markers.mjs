@@ -115,8 +115,8 @@ export const LANGUAGE_LINE = /(?:^[ \t>*-]*|(?<![ \t])[ \t]{2,}\**|[·|][ \t]*\*
 export const RU_HEADINGS = /^(?:##\s+Журнал|###?\s+Этап\s+[\w.]+)/m
 export const EN_HEADINGS = /^(?:##\s+Journal|###?\s+Stage\s+[\w.]+)/m
 
-/** `Critic model: fable` in the header (VT-21 stage 4, `/stage-plan <TICKET> fable`) — group 1 is the model the plan critic of this task runs on. */
-export const CRITIC_MODEL_LINE = /(?:^[ \t>*-]*|(?<![ \t])[ \t]{2,}\**|[·|][ \t]*\**)(?:Critic model|Модель критика)\**[ \t]*:\**[ \t]*[`*]*(fable|opus|sonnet|haiku)(?![\w-])/im
+/** `Critic model: fable` in the header (VT-21 stage 4, `/stage-plan <TICKET> fable`) — group 1 is the model the plan critic of this task runs on: `fable`, or `opus` when the Fable limit is used up. */
+export const CRITIC_MODEL_LINE = /(?:^[ \t>*-]*|(?<![ \t])[ \t]{2,}\**|[·|][ \t]*\**)(?:Critic model|Модель критика)\**[ \t]*:\**[ \t]*[`*]*(fable|opus)(?![\w-])/im
 
 /** Branch label words in the header (the source of the taskBranches regexp). */
 export const BRANCH_LABEL = 'Ветк[аи](?:\\s+задачи)?|Branch(?:es)?'

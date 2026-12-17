@@ -5,6 +5,13 @@ Each entry records what changes for the person who runs the pipeline, not a list
 
 Update: `claude plugin update stage-pipeline` + restart Claude Code.
 
+## 0.34.1 — 2026-12-15
+
+### The night run from the README works in zsh as written
+
+- **README.** The command blocks carried `# …` comments. An interactive zsh on macOS does not treat `#` as a comment, so `force-queue.mjs add` and `check` got the words as arguments and only printed the usage, and `disown` failed: the queue died with the terminal. The comments are now plain text next to the blocks, in the quick start, in section 2c and in the permissions section. If you started a night run by the 0.34.0 text, start it again by the new one.
+- **The critic line.** `Critic model:` in the STAGES.md header takes only `fable` or `opus`. `sonnet` and `haiku` used to pass and put the critic on a weaker model than `review_model`; now they are ignored like any other unknown model.
+
 ## 0.34.0 — 2026-12-15
 
 ### A plan critic runs once before the force interview is confirmed

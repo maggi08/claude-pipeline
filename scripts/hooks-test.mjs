@@ -1021,6 +1021,8 @@ withCriticLine('Язык: ru  Модель критика: fable')
 check('AC-4.2: the line after two spaces, next to another field — held to fable', agentHook('stage-pipeline:plan-critic', criticPrompt, 'fable', 'high') === 'allow' && agentHook('stage-pipeline:plan-critic', criticPrompt, 'opus', 'xhigh') === 'deny')
 withCriticLine('Language: en · Critic model: fable')
 check('AC-4.2: the line after `·` — held to fable', agentHook('stage-pipeline:plan-critic', criticPrompt, 'fable', 'high') === 'allow')
+withCriticLine('Critic model: sonnet')
+check('AC-4.2: `Critic model: sonnet` is not taken — the critic stays on review_model', agentHook('stage-pipeline:plan-critic', criticPrompt, 'opus', 'xhigh') === 'allow' && agentHook('stage-pipeline:plan-critic', criticPrompt, 'sonnet', 'xhigh') === 'deny')
 withCriticLine('Critic model: fabel')
 check('AC-4.2: an unknown model in the line — review_model as before', agentHook('stage-pipeline:plan-critic', criticPrompt, 'opus', 'xhigh') === 'allow')
 write(app, { '.claude/tasks/T-7/STAGES.md': `${criticStages}\nCritic model: fable\n` })
@@ -12293,7 +12295,7 @@ if (unit('vt17s6')) {
       check('heavy-queue AC-1.12: a check waiter with only a browser running starts at critical pressure', verdict(ent(997002, 'check'), [browserRunning], mem(0.3, 'critical')).admit === true)
       check('heavy-queue AC-1.12: a check waiter with a check running follows the old rules (warn, 1.2 GB: waits; critical: waits)', verdict(ent(997002, 'check'), [ent(997003, 'check')], mem(1.2, 'warn')).admit === false && verdict(ent(997002, 'check'), [ent(997003, 'check')], mem(8, 'critical')).admit === false)
       check('heavy-queue AC-1.12: a check running next to a browser still holds a second check back (the browser does not make the machine idle or busy)', verdict(ent(997002, 'check'), [browserRunning, ent(997003, 'check')], mem(1.2, 'warn')).admit === false)
-      check('heavy-queue AC-1.12: a browser waiter is unchanged — a running browser counts, shortage makes it wait', verdict(ent(7004, 'browser', { expectedBytes: 0.8 * GB }), [browserRunning], mem(1.2, 'warn')).admit === false && verdict(ent(7004, 'browser', { expectedBytes: 0.8 * GB }), [], mem(1.2, 'warn')).admit === true)
+      check('heavy-queue AC-1.12: a browser waiter is unchanged — a running browser counts, shortage makes it wait', verdict(ent(997004, 'browser', { expectedBytes: 0.8 * GB }), [browserRunning], mem(1.2, 'warn')).admit === false && verdict(ent(997004, 'browser', { expectedBytes: 0.8 * GB }), [], mem(1.2, 'warn')).admit === true)
     }
 
     // ── the browser's peak is sampled: a spike decays through the smoothed record
