@@ -5,6 +5,19 @@ Each entry records what changes for the person who runs the pipeline, not a list
 
 Update: `claude plugin update stage-pipeline` + restart Claude Code.
 
+## 0.35.0 — 2026-12-18
+
+### The questions of a force run are asked at the end of planning
+
+What changes against 0.34.1: `/stage-plan` gains Step 6 and a STAGES.md section `## Plan interview <date>` (the Russian heading is in `references/language.md`); `/stage-force` Step 0 reads it and asks only what is new. No hook, script or field changes.
+
+- **Why.** The force interview came at the start of the run, when the plan was already fixed: a critic finding or a product answer could only become an assumption or a blocker, not a change to a stage or a criterion. Asked right after the split is agreed, the same answer edits the plan.
+- **`/stage-plan` Step 6.** After the agreement: the plan critic (the same agent, model, effort, `Critic model:` line and report as in force), then the taxonomy and the batch of `/stage-force` Step 0 (the 12 categories, the "state × action" tables, the files the plan deletes, a recommendation and a fallback per question, dependent questions folded). An answer that changes the plan goes into it; the rest goes into the section with the Force field names, ending in `Confirmed:`. The auth probe, the publication check, the probe pass and the environment stay with the run: they depend on its moment. The word `no-interview` skips the step.
+- **`/stage-force` Step 0.** With the section in place it copies its fields into the Force block (the hooks and `plan-check` read only that block, so the assumptions there still need `Rollback:` and `Basis:`), names the existing critic report in `Plan critique:`, runs again the checks of the moment of the run and asks only what they found and what changed in the plan after the interview date. Files the plan deletes are named in one question again, since the consent must be visible in the session that deletes them. With nothing new: `Confirmed: <date> — plan interview <date>, no new questions`. `--interview-only` follows the same rule.
+- **Safe for open runs.** The section opens no force run: every hook reads only `## Force run` blocks. A plan without the section goes through Step 0 as before.
+- **Texts.** `skills/stage-plan/SKILL.md` (Step 6, the `no-interview` input, the intro), `skills/stage-force/SKILL.md` Step 0 (one line), `skills/stage-force/references/interview.md` section 10, `references/language.md` (the heading), the README (quick start, night run, section 2b, the agents table).
+- eval: skipped — no agent or checker skill changed; the two orchestrator skills have no eval case.
+
 ## 0.34.1 — 2026-12-15
 
 ### The night run from the README works in zsh as written

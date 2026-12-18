@@ -83,3 +83,13 @@ Runs after the probe pass and before the batch is written, in every force run, `
 ## 9. Dependent questions
 
 Before sending the batch, sort the selected questions by dependencies. For a question whose reasonable options are determined by the answer to a neighboring question of the same batch, the answer will come back incompatible with that neighbor, and in force there is nowhere to ask again: the collection point is single. Such a question is either folded into the parent with a condition ("if A — then B1 or B2?"), or goes as a **conditional assumption** ("I accept B=X when A=Y, B=Z when A=W") into the Force run block. Only questions that can be answered independently of each other stay in the batch.
+
+## 10. After a plan interview: only what is new
+
+`/stage-plan` Step 6 may have asked the questions already: STAGES.md has a `## Plan interview <date>` section (the Russian heading is in `references/language.md`) with a `Confirmed:` line. Then Step 0 does not run the taxonomy and the product batch a second time.
+
+- **Carried over.** The Force block takes `Interview answers:`, `Assumptions:`, `Unresolved:`, `Boundaries:`, `Stage dependencies:` and `Taxonomy:` from the section, copied and not linked: the hooks and `plan-check` read only the Force block, and an assumption there still needs `Rollback:` and `Basis:`. `Plan critique:` names the report the plan interview wrote (section 8, "Once").
+- **Run again.** They belong to the moment of the run: the blockers of the previous run, `plan-check`, the auth probe, the publication check, the probe pass (the code at HEAD may have moved since the plan) and "Environment and access".
+- **Asked.** Only what is new: what those checks found; the critical and major findings of a critic rerun (stages added after its report); a stage, criterion or `Decisions:` line changed after the date of the section (the journal shows it); items added to `DESIGN-QUESTIONS.md` or "⚠ Awaiting user confirmation" after that date. Files the plan deletes are named in one question again even when the plan interview named them: the consent must be visible in the session that deletes them. Sections 3 and 9 apply as before.
+- **Nothing new.** No batch: `Confirmed: <date> — plan interview <date>, no new questions`. The `/stage-force` command is the start.
+- **No section, or `no-interview`.** Step 0 as written: the whole taxonomy and the batch.
