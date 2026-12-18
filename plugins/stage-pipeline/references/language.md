@@ -62,6 +62,7 @@ The markers that scripts and hooks read from STAGES.md, `checks/`, the Force run
 | Archived stage stub | `Full record: STAGES-ARCHIVE.md — …` | `Полная запись: STAGES-ARCHIVE.md — …` |
 | Journal preamble | `Older entries (N): STAGES-ARCHIVE.md — "Journal".` | `Старые записи (N): STAGES-ARCHIVE.md — «Журнал».` |
 | Force block heading | `## Force run <date>` | `## Force-прогон <дата>` |
+| Plan interview heading (`/stage-plan` Step 6; its fields take the Force block forms below) | `## Plan interview <date>` | `## Интервью плана <дата>` |
 | Force heading, closed (`completed`, also `complete`, only before a date or `with blockers`, or at the end of the heading after a dash: "— complete the migration" is a title, not a close) | `## Force run <date> — completed` | `## Force-прогон <дата> — завершён` |
 | Force heading, closed with open blockers | `… — completed with blockers` | `… — завершён с блокерами` |
 | Force block field | `Mode:` | `Режим:` |

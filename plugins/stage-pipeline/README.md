@@ -14,7 +14,7 @@ Skills and agents come with the plugin and work in any repository; project speci
 /stage-force KC-1
 ```
 
-The first finds what already exists, the second writes the plan and you agree with the stages, the third asks its questions once and then goes to the end, with a PR.
+The first finds what already exists, the second writes the plan, you agree with the stages and answer the questions of the whole task (the plan critic runs there too), the third asks only what changed since and then goes to the end, with a PR.
 
 **A big or risky task: the plan critic on Fable.** Add one word to the plan command:
 
@@ -26,7 +26,7 @@ The plan gets the line `Critic model: fable`, and `/stage-force` runs the critic
 
 **A run overnight.** It waits for the 5-hour limit to reset and goes on by itself. A chat session cannot do that: it stays stopped until you write to it. So the night run is started from a terminal, not from the chat.
 
-1. In Claude Code: `/stage-force KC-1 --interview-only`. Answer the questions; nothing is started yet. Skip this step when a force run of the task already started and stopped on the limit: its answers are in the plan.
+1. In Claude Code: `/stage-force KC-1 --interview-only`. Answer the questions (after a plan interview only the new ones: a login, the publication, what changed since the plan); nothing is started yet. Skip this step when a force run of the task already started and stopped on the limit: its answers are in the plan.
 2. In the project's folder, commit the uncommitted edits of the task on its branch: the night run works in its own folder next to the repo and does not see them. Then leave the task branch: `git switch main` (or `dev`).
 3. In a terminal, line by line. Repeat `add` for each task. `check` names everything that is missing: fix it and repeat. The last line starts the night; with `disown` the terminal can be closed.
 
@@ -184,6 +184,8 @@ The commit message is prepared at EVERY stage — by the substance of the change
 
 The same plan and the same checkers, but the stops are moved to the beginning: all questions for all stages are asked in one batch, then the run goes to the end — implementation, checkers, fixes, commits — without waiting.
 
+**The questions move to the plan (0.35.0).** `/stage-plan` Step 6 runs the plan critic and asks the product batch of Step 0 right after the split is agreed: an answer can still change a stage or a criterion, not only become an assumption. The answers live in a `## Plan interview <date>` section of STAGES.md, which opens no force run. Step 0 then copies the section into its Force block, runs again only what belongs to the moment of the run (the blockers of the last run, `plan-check`, the auth probe, the publication check, the probe pass, the environment) and asks only what those found and what changed in the plan after the interview; with nothing new it confirms with no batch. `/stage-plan <TICKET> no-interview` keeps the old order.
+
 **Step 0 now has a plan critic (0.34.0).** After the probe pass and before the batch the `plan-critic` agent reads the plan against the code, the feature map and the contract, once per task, and writes `checks/plan-critic.md`. Every critical or major finding becomes a batch question (with a recommendation and a fallback) or an assumption with `Rollback:` and `Basis:`; minor findings stay in the report. The Force block records it as `Plan critique: checks/plan-critic.md — <model>`, or `not run — <reason>` when the critic could not run (a limit, a refusal): `plan-check` denies a new block without the field, with a report that is not there, or with `not run` and no reason, and agent-guard then does not start `stage-implement`. A second force run of the task reuses the report unless stages were added after it. `- plan_critic: off` in the config turns the critic and the requirement off (no key: on; a typo leaves it on). The critic runs on `review_model` with `effort: <review_effort>`; a `Critic model: fable` line in the STAGES.md header (`/stage-plan <TICKET> fable`) moves the critic of that one task to Fable with `effort: high`. `--interview-only` runs it too. It was measured on three past plans (VT-21): one of four known blockers named, no false findings among the graded ones, so it narrows the blind spot of the batch and does not close it.
 
 The context does not pile up between stages without any `/compact` (the model cannot call it anyway): the stage code is written by the `stage-implement` subagent, the fix-loop fixes by the same one in fix mode, and the checker subagents verify. The main context keeps STAGES.md and short summaries, so a long run goes in one session.
@@ -315,7 +317,7 @@ It prints `monitor: http://127.0.0.1:7317/?t=<token>`. The address is fixed: por
 | `devtools-verify` (agent) | runtime check through Chrome DevTools |
 | `api-verify` (agent + skill) | backend API check: probes written from the criteria and the contract, run in the repo's test setup — codes, body, role matrix, read-back, a sent event, a migration forward and back |
 | `contract-compare` (agent + skill) | static check of the frontend types and calls, the MSW mocks and the backend serializers against the task's CONTRACT.md: fields, nullable, enum values |
-| `plan-critic` (agent) | the critic of the plan before a force run: STAGES.md against the code, the feature map and the contract — a premise the code contradicts, a criterion that locks in a defect, a prerequisite no stage provides, a budget with a small margin; once per task from `/stage-force` Step 0, report `checks/plan-critic.md` |
+| `plan-critic` (agent) | the critic of the plan before a force run: STAGES.md against the code, the feature map and the contract — a premise the code contradicts, a criterion that locks in a defect, a prerequisite no stage provides, a budget with a small margin; once per task from `/stage-plan` Step 6 or `/stage-force` Step 0, report `checks/plan-critic.md` |
 | `pro-review` (agent) | senior code review in two modes: the stage diff (stage) or the whole branch before a PR (whole-branch) |
 | `ds-parity` (agent + skill) | duplicates with the design system: what to replace with a kit component, what to move INTO the kit |
 | `security-review` (agent) | the security review of the branch: untrusted input traced to its sinks, access checks, secrets, redirects, payment and session state; every finding carries an attack scenario |

@@ -7,7 +7,7 @@ description: Split a big task (a redesign / a feature with a multi-screen Figma)
 
 Goal: turn a multi-screen Figma file plus a feature map into a staged plan in which every stage goes through one cycle: **/stage-kickoff (opening: plan + business input + sign-off) → implement → checker subagents (figma-compare ∥ pro-review, + devtools-verify) → user-review → /stage-check (closing: fix-loop + journal + commit) → `/clear` by the user** (in `/stage-force` stages run as subagents and context does not pile up). STAGES.md is the task's memory between sessions: every new session starts by reading it.
 
-Once the plan is ready there are two ways through it: the usual one (a stop at every stage) and `/stage-force` (all questions in one batch at the start, then a run to the end without stops, automatic commits; push and PR only after the run closes, per `force_publish`). The choice of mode does not change the plan itself: force reads the same STAGES.md and the same acceptance criteria.
+Once the plan is ready there are two ways through it: the usual one (a stop at every stage) and `/stage-force` (a run to the end without stops, automatic commits; push and PR only after the run closes, per `force_publish`). The questions of both are asked here, at the end of planning (Step 6): the run then asks only what is new since. The choice of mode does not change the plan itself: force reads the same STAGES.md and the same acceptance criteria.
 
 > **Project config.** Take `<task_dir>`, the code layout and the platforms from `<repo>/.claude/pipeline.config.md` (no file — `/pipeline-init`). `<task_dir>` = the `task_path` field (default `<repo>/.claude/tasks/ (in the repo)`).
 
@@ -17,7 +17,8 @@ Decide the task language first (Step 4, `${CLAUDE_PLUGIN_ROOT}/references/langua
 
 - Figma URL of the task's file/page.
 - Ticket and description.
-- Optional word `fable` (`/stage-plan <TICKET> fable`) — a big or risky task: write `Critic model: fable` into the STAGES.md header (Step 4), and the plan critic of `/stage-force` runs on Fable for this task. Only on the user's word; without it write no line (the critic runs on `review_model`).
+- Optional word `fable` (`/stage-plan <TICKET> fable`) — a big or risky task: write `Critic model: fable` into the STAGES.md header (Step 4), and the plan critic (Step 6, or `/stage-force` Step 0) runs on Fable for this task. Only on the user's word; without it write no line (the critic runs on `review_model`).
+- Optional word `no-interview` — skip Step 6 on the user's word: the questions stay with `/stage-force` Step 0 and the kickoffs.
 - `<task_dir>/<TICKET>/FEATURE-MAP.md` — if missing, run /feature-checker first.
 - `<task_dir>/<TICKET>/PRODUCT-HANDOFF.md` — when present: what the product side hands over (spec: `${CLAUDE_PLUGIN_ROOT}/references/product-handoff.md`). Optional; without it everything below works as before.
 
@@ -207,3 +208,26 @@ Pairs checked: <N — the number of stage pairs the Step 2.1 scan went through; 
 Run `node ${CLAUDE_PLUGIN_ROOT}/scripts/plan-check.mjs <STAGES.md>` and fix what it reports as a problem (a criterion without `[verify:]`, a `path:line` that does not resolve, an empty Stage cell in the coverage table, an `H<n>` of the handoff with no row in "Product handoff coverage" or an unknown handoff version, an empty "Shared elements" without `Pairs checked: N`); what it reports as a warning goes to the user with the table. Then show the user a compact table of stages (name, screens, size, order) and ask whether they agree with the split BEFORE considering the plan final. After edits, update STAGES.md.
 
 Rules for maintaining the file: update statuses and the "Journal" at every change; never delete stages — mark cancelled ones; do not use relative dates, only absolute ones. **Keep STAGES.md compact** — every session reads it: fold done/cancelled stages down to the heading and the "Commit"/`Decisions:` lines, full records go to `STAGES-ARCHIVE.md` next to it (the archiving rule is in /stage-check, Step 4.2); journal entries are 3–6 lines with links to `checks/*.md`; word statuses neutrally and descriptively, without imperatives and commands.
+
+## Step 6. Interview up front
+
+The split is agreed — now ask what `/stage-force` Step 0 would ask at the start of the run and `/stage-kickoff` at each stage. Asked here, an answer still changes the plan itself (a stage, a criterion, a boundary); asked at the run, it can only become an assumption or a blocker. Skip the step only on the word `no-interview`.
+
+1. **The plan critic** — as in `${CLAUDE_PLUGIN_ROOT}/skills/stage-force/references/interview.md`, section 8: the same agent, `model`, `effort`, `Critic model:` line and report `checks/plan-critic.md`; `plan_critic: off` skips it. A critical or major finding with a clear fix is fixed in the plan; the rest become questions.
+2. **Taxonomy and batch** — by `/stage-force` Step 0, from "Taxonomy first" through "Dependent questions": the 12 categories with a status each, the "state × action" tables whole, the files the plan deletes named one by one, every question with a recommendation and a fallback (`interview.md`, section 3), dependent questions folded (section 9). `AskUserQuestion`, up to 4 per call.
+3. **Not here:** the auth probe, the publication check, the probe pass and "Environment and access". They belong to the moment of the run (a login expires, the code at HEAD moves, the night runs on another machine), and `/stage-force` Step 0 runs them.
+4. **Answers.** An answer that changes the plan goes into it: the stage's `Decisions:` (a "like X" with its `path:line`), a new criterion with an id and a verifier, `[cancelled: …]`, a new stage; then `plan-check` again. The rest goes into a section before "Journal" (Russian forms — `language.md`):
+
+```markdown
+## Plan interview <date>
+Interview answers: <decision — what it affects>
+Assumptions: <what — why — Rollback: how and what it costs — Basis: path:line | quote | guess>
+Unresolved: <categories Partially / Not covered left out of the batch — where each went>
+Boundaries: <what we explicitly do NOT do in this task>
+Stage dependencies: <stage N waits for stage M — why; or `none`>
+Taxonomy: <the 12 categories, each with its status>
+Plan critique: <checks/plan-critic.md — <model> | not run — <reason>>
+Confirmed: <date> — interview answers
+```
+
+The section opens no force run (the hooks read only `## Force run`). `/stage-force` carries it into its Force block and asks only what is new since its date (`interview.md`, section 10). A plan edited after the interview keeps the section: the run asks about the changed stages.
