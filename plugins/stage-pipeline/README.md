@@ -61,7 +61,7 @@ Without `--scope` it goes into `~/.claude/settings.json` and is enabled in all r
 
 The repository is public — no access rights and no cloning needed. The "marketplace from a local clone" variant (for the machine where the plugin is edited) is in the [marketplace README](../../README.md).
 
-The plugin brings its own MCP servers `figma` (Dev Mode from desktop Figma) and `chrome-devtools` — there is no need to connect them by hand, but Figma desktop must be running with **Enable Dev Mode MCP Server** turned on. Third-party library APIs are checked not by an external service but against the installed package (the types and CHANGELOG in `node_modules` for the version from the lockfile) — no keys and no authorization needed. Environment check: `/pipeline-doctor`.
+The plugin brings its own MCP servers `figma` (Dev Mode from desktop Figma) and `chrome-devtools` — there is no need to connect them by hand, but Figma desktop must be running with **Enable Dev Mode MCP Server** turned on. On macOS two more come with it, used only by a criterion that names them: `safari` (`/usr/bin/safaridriver --mcp`, Safari 27+; turn on Safari → Settings → Developer → **Allow remote automation and external agents** once) and `ios-simulator` (`npx mobilebuildmcp@2.7.1`: the app on an iOS simulator — install, launch, taps, screenshots, the accessibility tree; it needs Xcode, a simulator runtime and a simulator build `.app` of the app). On another OS both show as failed in `/mcp` and nothing uses them. Third-party library APIs are checked not by an external service but against the installed package (the types and CHANGELOG in `node_modules` for the version from the lockfile) — no keys and no authorization needed. Environment check: `/pipeline-doctor`.
 
 ### Permissions
 

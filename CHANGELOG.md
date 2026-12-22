@@ -5,6 +5,20 @@ Each entry records what changes for the person who runs the pipeline, not a list
 
 Update: `claude plugin update stage-pipeline` + restart Claude Code.
 
+## 0.36.0 — 2026-12-22
+
+### Safari and the iOS simulator for criteria that name them
+
+What changes against 0.35.0: the plugin's `.mcp.json` gains two servers, `safari` and `ios-simulator`; devtools-verify gains the reference `references/webkit-engines.md`. No hook, script, report line or verifier tag changes.
+
+- **Why.** Some criteria hold only in WebKit or inside the mobile app's webview: safe area, the native header over the page, a bridge call that opens a native screen, a modal that must not show in the app. Chrome at 393 px does not show them, and until now such a criterion had no checker and went to the user.
+- **`safari`** — Apple's built-in server, `/usr/bin/safaridriver --mcp` (Safari 27+, macOS). Desktop WebKit: tabs, page text with node uids and rects, clicks and input, JavaScript, console, network, screenshots to a path. The user turns on Safari → Settings → Developer → **Allow remote automation and external agents** once. One automation session per machine: a busy one sends the criterion to "Could not verify", the run does not wait.
+- **`ios-simulator`** — `npx mobilebuildmcp@2.7.1` (Sentry's XcodeBuildMCP under its new name), workflows `simulator`, `simulator-management`, `ui-automation`, telemetry off. It installs and launches a simulator build `.app`, taps by the accessibility tree, takes screenshots, switches the theme and captures the app log. It does not see the webview's DOM, console or network: those stay with Chrome or go to "Could not verify" with the manual Web Inspector route. The `.app` comes from the prompt or the config line `- ios_app:` in `## Checkers`.
+- **How a criterion asks for them.** The tag stays `[verify: devtools-verify]`; the criterion names the engine in its text (`in Safari`, `in the iOS app on the simulator`), `/stage-plan` says so. The PASS line names the engine (`PASS (safari 27.2)`); a criterion its engine could not run is "Could not verify", never closed by the Chrome run.
+- **Cost.** Both servers start in every session like `chrome-devtools`: `safaridriver` is a native binary, `mobilebuildmcp` is one more Node process. On another OS both show as failed in `/mcp` and nothing calls them.
+- **Texts.** `.mcp.json`; `skills/devtools-verify/SKILL.md` (section "Other engines", the description) and `references/webkit-engines.md`; `skills/stage-plan/SKILL.md` (the verifier-tag bullet); `skills/pipeline-doctor/SKILL.md` (item 1); the README, ROLLOUT.md. The agent file is unchanged: it reads the skill. To keep devtools-verify under its size budget, the hand check of the persistent Chrome profile (AC-4.5 of VT-1) moved from its "Auth gate" to `/pipeline-doctor` item 4a, word for word. The permission profile picks the two servers up from `.mcp.json` by itself: run `node "$PERMS" --apply` again after the update.
+- eval: skipped — the devtools-verify procedure for Chrome is unchanged; the new engines run only on a criterion that names them, and no eval case names one.
+
 ## 0.35.0 — 2026-12-18
 
 ### The questions of a force run are asked at the end of planning

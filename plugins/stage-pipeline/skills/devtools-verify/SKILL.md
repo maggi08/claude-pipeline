@@ -1,6 +1,6 @@
 ---
 name: devtools-verify
-description: Runtime check of the implemented UI through Chrome DevTools MCP — console (hydration/ReferenceError), light/dark screenshots at 1440/1280/1024, live state (draft, transitions). Use as the runtime check step of /stage-check, or when the user reports a blank/broken page. Catches the class of errors static review cannot see. RU triggers — «страница белая», «посмотри консоль в браузере», «скриншоты в тёмной теме»
+description: Runtime check of the implemented UI through Chrome DevTools MCP — console (hydration/ReferenceError), light/dark screenshots at 1440/1280/1024, live state (draft, transitions); Safari and the iOS app on a simulator when a criterion names them. Use as the runtime check step of /stage-check, or when the user reports a blank/broken page. Catches the class of errors static review cannot see. RU triggers — «страница белая», «посмотри консоль в браузере», «скриншоты в тёмной теме», «проверь в Safari»
 ---
 
 # DevTools Verify — runtime checker
@@ -47,11 +47,14 @@ A flow behind mandatory authorization (OTP to a real phone number) cannot be pas
 - **The plugin's `chrome-devtools` server runs with `--isolated`** (`.mcp.json`): the profile is a temporary one and is thrown away when the server stops, so a login does **not** survive a Claude Code restart. Within one session it lives as long as the server does, and the checker subagents drive the same browser as the orchestrator (proven on the static deck at VT-1 kickoff: a `localStorage` mark set by the orchestrator was read by a subagent), so a login made once in the managed window is seen by every checker of the run. This keeps sessions in several repos from fighting over one Chrome profile.
 - **Force logs in up front**: Step 0 of `/stage-force` runs the auth probe once and, when the task has auth-gated criteria and the probe fails, the opening batch asks the user to log in in the managed window (naming the route). Nothing is asked after `Confirmed:`.
 - **Opt-in persistent profile** (a login that survives restarts): `/pipeline-doctor` proposes, and only with the user's approval, a local-scope server under its own name: `claude mcp add --scope local stage-pipeline-chrome -- npx -y chrome-devtools-mcp@1.6.0 --userDataDir ~/.cache/stage-pipeline/chrome/<slug>`. It lives in `~/.claude.json` for that repo, is never committed and does not touch teammates. The plugin's server keeps running next to it: after a restart `/mcp` lists both `stage-pipeline-chrome` (local) and `plugin:stage-pipeline:chrome-devtools`, the session has both `mcp__stage-pipeline-chrome__*` and `mcp__plugin_stage-pipeline_chrome-devtools__*`, and the checker and the force auth probe take `mcp__stage-pipeline-chrome__*` ("Preconditions"). The name is the plugin's own on purpose: a repo may commit a `chrome-devtools` server of its own, and that one is never the opt-in. A second concurrent session in the same repo finds the profile held — use the playwright fallback in "Preconditions" and do not wait on it.
-- **Checking the opt-in by hand** (AC-4.5 of VT-1): opt in, restart, log in once through the opt-in server's window (`mcp__stage-pipeline-chrome__new_page` on the gated route), restart again and open the same route the same way — no redirect to the login page. A devtools-verify run then calls `mcp__stage-pipeline-chrome__*` tools (not the `plugin_stage-pipeline` ones, not a project's `chrome-devtools`) and writes `auth: ok (stage-pipeline-chrome profile) — <route> …`; a second session in the same repo falls back to playwright without hanging.
 
 **The auth probe** (once, before the first scenario; the orchestrator already ran it in force, the result is in the prompt): open an auth-gated route and see whether it redirects to login. Write the result as the `auth:` line of the report.
 - **Logged in**: work as usual, `auth: ok — <route> opened without a redirect`.
 - **Not logged in**: do NOT try to pass OTP. Check everything BEFORE the gate (redirects to /auth, unauth states, the console). A criterion you could not reach goes to the user in the honest form `[live: user-side — <prerequisite>; <route> → <observed>]`, e.g. `[live: user-side — the profile is not logged in; /orders → redirected to /login]`, in the "Could not verify" section. A bare `[live: user-side]` is returned by the journal-gate hook. Do not pre-defer: try the route first, the deferral is decided from what you saw.
+
+## Other engines
+
+A criterion naming Safari or the iOS app (`in Safari`, `in the iOS app`) runs on that engine too, its PASS names the engine: `${CLAUDE_PLUGIN_ROOT}/skills/devtools-verify/references/webkit-engines.md`.
 
 ## Untrusted content
 

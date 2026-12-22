@@ -8,5 +8,20 @@
     "command": "npx",
     "args": ["-y", "chrome-devtools-mcp@1.6.0", "--isolated"],
     "env": {}
+  },
+  "safari": {
+    "type": "stdio",
+    "command": "/usr/bin/safaridriver",
+    "args": ["--mcp"],
+    "env": {}
+  },
+  "ios-simulator": {
+    "type": "stdio",
+    "command": "npx",
+    "args": ["-y", "mobilebuildmcp@2.7.1", "mcp"],
+    "env": {
+      "MOBILEBUILDMCP_ENABLED_WORKFLOWS": "simulator,simulator-management,ui-automation",
+      "MOBILEBUILDMCP_SENTRY_DISABLED": "true"
+    }
   }
 }
