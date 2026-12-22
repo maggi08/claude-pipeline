@@ -1,6 +1,6 @@
 ---
 name: pipeline-doctor
-description: Check the developer environment for the stage pipeline — MCP (figma, chrome-devtools), paths to neighbouring repos, dev server, type-check baseline. Run after the first clone of a repo, when switching machines or moving to a new laptop or new machine, or when checkers (figma-spec/figma-compare/devtools-verify) do not work. Diagnoses, suggests fixes, and creates pipeline.config.local.md for a non-standard layout. RU triggers — «не работает figma MCP», «проверь окружение», «склонировал репо на новый ноут»
+description: Check the developer environment for the stage pipeline — MCP (figma, chrome-devtools, safari, ios-simulator), paths to neighbouring repos, dev server, type-check baseline. Run after the first clone of a repo, when switching machines or moving to a new laptop or new machine, or when checkers (figma-spec/figma-compare/devtools-verify) do not work. Diagnoses, suggests fixes, and creates pipeline.config.local.md for a non-standard layout. RU triggers — «не работает figma MCP», «проверь окружение», «склонировал репо на новый ноут»
 ---
 
 # Pipeline Doctor — checking the developer's environment
@@ -24,6 +24,13 @@ machine, and suggest a fix for what does not. The pipeline itself comes with the
      any HTTP code = the server is alive, connection refused = it is off.
    - No chrome-devtools → Node ≥ 18 is needed (`npx -v`); the server starts by itself
      via npx on the first call, Chrome must be installed.
+   - `safari` and `ios-simulator` (macOS only; on another OS skip them, their failed state in `/mcp` is expected).
+     Check `mcp__plugin_stage-pipeline_safari__list_tabs` and `mcp__plugin_stage-pipeline_ios-simulator__list_sims`.
+     Safari: `safaridriver --help` lists `--mcp` (Safari 27+); a call fails on automation → Safari → Settings →
+     Developer → **Allow remote automation and external agents**. iOS simulator: Xcode
+     (`xcode-select -p`), an iOS runtime in `xcrun simctl list runtimes` (none → `xcodebuild -downloadPlatform iOS`,
+     about 8 GB of disk), and for the app checks a simulator build `.app` (the config's `- ios_app:` line in
+     `## Checkers`, or the prompt). Both are needed only by criteria that name Safari or the iOS app.
    - If the developer has a user-scope server on the same endpoint but under a
      DIFFERENT name — that is a duplicate: the skills and permissions are tied to the canonical
      names, so the duplicate should be removed (`claude mcp remove <name> -s user`).
@@ -76,6 +83,7 @@ machine, and suggest a fix for what does not. The pipeline itself comes with the
    name — the duplicate check in item 1 must not flag it, it is the intended opt-in;
    (b) the profile directory is held by one Chrome at a time, so a second concurrent session in the same repo
    finds it busy and devtools-verify falls back to its playwright path instead of waiting. Undo: `claude mcp remove stage-pipeline-chrome -s local`.
+   **Checking the opt-in by hand** (AC-4.5 of VT-1): opt in, restart, log in once through the opt-in server's window (`mcp__stage-pipeline-chrome__new_page` on the gated route), restart again and open the same route the same way — no redirect to the login page. A devtools-verify run then calls `mcp__stage-pipeline-chrome__*` tools (not the `plugin_stage-pipeline` ones, not a project's `chrome-devtools`) and writes `auth: ok (stage-pipeline-chrome profile) — <route> …`; a second session in the same repo falls back to playwright without hanging.
 
 4b. **Backend repo (the config has `## Backend`).** `node ${CLAUDE_PLUGIN_ROOT}/scripts/backend-detect.mjs <repo> --doctor` for each backend repo of the config (read-only apart from running the tests in `--collect-only` mode, 5 min limit). It prints `ok|fail|skip — <check> — <what to do>` lines: docker answers (no — the reason and `colima start` / Docker Desktop), the compose file is there, every external network exists (no — `docker network create <n>`), the test command collects tests (the count), `permissions` (the docker command of the tests is allowed in the Claude settings, else the command that adds the `docker` group). Exit 1 = a `fail`. Show the lines; start nothing yourself without the user's word.
 

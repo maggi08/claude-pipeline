@@ -59,7 +59,7 @@ Check on your own machine before the announcement:
 ```bash
 claude plugin marketplace add https://gitlab.<host>/<group>/claude-code-marketplace.git
 claude plugin install stage-pipeline@mycar-frontend
-claude plugin details stage-pipeline    # 23 skills, 18 agents, 2 MCP servers
+claude plugin details stage-pipeline    # 23 skills, 18 agents, 4 MCP servers
 ```
 
 Later the catalog can be extended — a second team plugin is added with the same kind of entry.
@@ -95,6 +95,7 @@ A developer clones the repository and answers "I trust this folder" — the cata
 | A fresh Claude Code | `git-subdir` and pins need a relatively new CLI | `claude --version` |
 | Node 22+ | the `chrome-devtools` MCP is installed through `npx` | `node -v` |
 | Figma desktop, **Enable Dev Mode MCP Server** | `figma-spec` / `figma-compare`; in projects on HTML prototypes `proto-spec` / `proto-compare` are used instead | `/pipeline-doctor` |
+| macOS only, optional: Safari 27+ with **Allow remote automation and external agents**; Xcode with an iOS simulator runtime | criteria that name Safari or the iOS app (`safari`, `ios-simulator` servers); without them those criteria go to "Could not verify" | `/pipeline-doctor` |
 | The permission profile | otherwise the checkers ask for confirmation at every step | `node "$PERMS" --check` |
 | Restart Claude Code after install/update | otherwise the plugin is not picked up | `/plugin` |
 
@@ -166,7 +167,7 @@ The agent's commits on a task branch are rejected at any stage status — this i
 - **A public personal GitHub becomes a dependency of the team's dev machines.** If the account or the repository disappears, installation and updates break for the team. It is cured by changing `url` in one line of the catalog (for example, to a GitLab mirror), but it is better to decide in advance whether this is acceptable.
 - **Availability of github.com from the corporate network** is the only thing worth checking by hand before the announcement.
 - **The permission profile is broad.** `permissions/base.json` allows `node`/`npx`/`python3`/`uv run`/`poetry run`, that is, arbitrary execution; its `deny` list protects against an accidental agent command and is not a security boundary. For whom it does not fit — `node "$PERMS" --minimal --apply`: only skills and MCP.
-- **There are no secrets in the plugin.** `.mcp.json` has only two local servers: `127.0.0.1:3845` for Figma and `npx chrome-devtools-mcp`.
+- **There are no secrets in the plugin.** `.mcp.json` has only local servers: `127.0.0.1:3845` for Figma, `npx chrome-devtools-mcp`, and on macOS `/usr/bin/safaridriver --mcp` and `npx mobilebuildmcp` (its Sentry telemetry is off: `MOBILEBUILDMCP_SENTRY_DISABLED=true`).
 - **Little leaves the machine.** Library APIs are checked against the installed package in `node_modules` — locally. Only `npm view <pkg>` to the registry goes to the network (`deps-audit`: whether the added version is deprecated) and, if the installed package was not enough, a WebFetch of the official documentation on the domains from the permission profile — the request carries the package name and version, the repository code is not sent.
 - **The skills never push and never create a PR/MR.** `git push`, `gh pr create`, `glab mr create` and commenting on existing MRs are forbidden in the skills and in every plugin subagent; `/task-wrapup` only prepares the description text in `PR.md`. The one exception is a force run: after its Force block is closed it publishes per `force_publish`, never while the block is open and never from a plugin subagent. With no `force_publish` line the mode is `pr`: the run pushes the task branch and opens a PR into `main_branch` (a draft when there are blockers); on GitLab it pushes and prints the new-MR link, and opens an MR through `glab` only if your own settings allow it. `force_publish: push` pushes only, `force_publish: off` turns publication off. The permission profile's optional `pr` group (0.27.0, not in the defaults) allows `git push -u origin <branch>` and `gh pr create`/`edit`/`ready`, not `glab`; with that group, or in `auto` mode, a force run publishes without a question.
 - **State is files in the repository** (`STAGES.md`, `FEATURE-MAP.md`, `PR.md` in the `task_dir` from the config). The team has to decide whether to commit them or ignore them; committing is more convenient — it is the task journal for the reviewer.
